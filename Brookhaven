@@ -9,8 +9,8 @@ local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 local Camera = Workspace.CurrentCamera
 
-if PlayerGui:FindFirstChild("AlawiOrganizedHub") then
-    PlayerGui.AlawiOrganizedHub:Destroy()
+if PlayerGui:FindFirstChild("AlawiGodChaosFixed") then
+    PlayerGui.AlawiGodChaosFixed:Destroy()
 end
 
 local Theme = {
@@ -22,7 +22,7 @@ local Theme = {
     Green = Color3.fromRGB(38, 204, 128),
     Text = Color3.fromRGB(248, 248, 252),
     Sub = Color3.fromRGB(156, 156, 174),
-    Border = Color3.fromRGB(50, 50, 66)
+    Border = Color3.fromRGB(52, 52, 68)
 }
 
 local Icons = {
@@ -35,11 +35,12 @@ local Icons = {
     DefaultAvatar = "rbxthumb://type=AvatarHeadShot&id=1&w=150&h=150"
 }
 
-getgenv().OrgHubState = getgenv().OrgHubState or {
+getgenv().GodChaosState = getgenv().GodChaosState or {
     TargetQuery = "",
     SavedCF = nil,
     AutoRecover = false,
     HighlightTarget = false,
+    BoxESP = false,
     AntiSit = false,
     ViewTarget = false,
     Orbit = false,
@@ -81,7 +82,7 @@ local function GetHum(char)
 end
 
 local function ResolveTarget()
-    local q = (getgenv().OrgHubState.TargetQuery or ""):lower()
+    local q = (getgenv().GodChaosState.TargetQuery or ""):lower()
     if q == "" then return nil end
     if q == "random" then
         local pool = {}
@@ -92,12 +93,31 @@ local function ResolveTarget()
     end
     for _, p in ipairs(Players:GetPlayers()) do
         if p ~= LocalPlayer then
-            if p.Name:lower():sub(1, #q) == q or p.DisplayName:lower():sub(1, #q) == q then
+            if p.Name:lower():find(q, 1, true) or p.DisplayName:lower():find(q, 1, true) then
                 return p
             end
         end
     end
     return nil
+end
+
+local function GetNearestPlayer()
+    local myRoot = GetRoot(LocalPlayer.Character)
+    if not myRoot then return nil end
+    local best, bestDist = nil, math.huge
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer and p.Character then
+            local r = GetRoot(p.Character)
+            if r then
+                local d = (r.Position - myRoot.Position).Magnitude
+                if d < bestDist then
+                    bestDist = d
+                    best = p
+                end
+            end
+        end
+    end
+    return best
 end
 
 local function ZeroPhysics(char)
@@ -121,12 +141,12 @@ end
 local function SavePos()
     local root = GetRoot(LocalPlayer.Character)
     if root and root.AssemblyLinearVelocity.Magnitude < 80 then
-        getgenv().OrgHubState.SavedCF = root.CFrame
+        getgenv().GodChaosState.SavedCF = root.CFrame
     end
 end
 
 local function ReturnPosAndCam(prevSubject)
-    local cf = getgenv().OrgHubState.SavedCF
+    local cf = getgenv().GodChaosState.SavedCF
     local char = LocalPlayer.Character
     local root = GetRoot(char)
     local hum = GetHum(char)
@@ -148,11 +168,70 @@ local function ReturnPosAndCam(prevSubject)
 end
 
 local Gui = Instance.new("ScreenGui")
-Gui.Name = "AlawiOrganizedHub"
+Gui.Name = "AlawiGodChaosFixed"
 Gui.ResetOnSpawn = false
 Gui.IgnoreGuiInset = true
 Gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 Gui.Parent = PlayerGui
+
+-- مجلد كشف اللاعبين بالصناديق (Box ESP)
+local EspFolder = Instance.new("Folder")
+EspFolder.Name = "AlawiBoxESP"
+EspFolder.Parent = Gui
+
+local EspBoxes = {}
+
+local function ClearBoxESP()
+    for _, entry in pairs(EspBoxes) do
+        if entry.Box then entry.Box:Destroy() end
+        if entry.Tag then entry.Tag:Destroy() end
+    end
+    table.clear(EspBoxes)
+end
+
+local function EnsureBoxForPlayer(plr)
+    if plr == LocalPlayer or EspBoxes[plr] then return end
+    local box = Instance.new("Frame")
+    box.Name = "ESP_" .. plr.Name
+    box.BackgroundColor3 = Theme.Accent
+    box.BackgroundTransparency = 0.88
+    box.BorderSizePixel = 0
+    box.Visible = false
+    box.Parent = EspFolder
+
+    local stroke = Instance.new("UIStroke")
+    stroke.Color = Theme.Accent
+    stroke.Thickness = 1.6
+    stroke.Parent = box
+
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 4)
+    corner.Parent = box
+
+    local tag = Instance.new("TextLabel")
+    tag.Name = "Tag_" .. plr.Name
+    tag.BackgroundColor3 = Theme.Bg
+    tag.BackgroundTransparency = 0.25
+    tag.TextColor3 = Theme.Text
+    tag.TextSize = 10
+    tag.Font = Enum.Font.GothamBold
+    tag.Visible = false
+    tag.Parent = EspFolder
+
+    local tCorner = Instance.new("UICorner")
+    tCorner.CornerRadius = UDim.new(0, 4)
+    tCorner.Parent = tag
+
+    EspBoxes[plr] = { Box = box, Tag = tag }
+end
+
+Players.PlayerRemoving:Connect(function(plr)
+    if EspBoxes[plr] then
+        if EspBoxes[plr].Box then EspBoxes[plr].Box:Destroy() end
+        if EspBoxes[plr].Tag then EspBoxes[plr].Tag:Destroy() end
+        EspBoxes[plr] = nil
+    end
+end)
 
 local function Corner(obj, r)
     local c = Instance.new("UICorner")
@@ -216,10 +295,10 @@ Corner(FloatBtn, 14)
 Stroke(FloatBtn, Theme.Accent, 1.5)
 MakeDraggable(FloatBtn, FloatBtn)
 
--- نافذة عريضة ومرتبة (465 × 275)
+-- نافذة عريضة ومرتبة (470 × 275)
 local Main = Instance.new("Frame")
 Main.Name = "Main"
-Main.Size = UDim2.fromOffset(465, 275)
+Main.Size = UDim2.fromOffset(470, 275)
 Main.Position = UDim2.fromOffset(68, 85)
 Main.BackgroundColor3 = Theme.Bg
 Main.Parent = Gui
@@ -278,7 +357,7 @@ Corner(LeftTabs, 10)
 Stroke(LeftTabs, Theme.Border, 1)
 
 local TabList = Instance.new("UIListLayout")
-TabList.Padding = UDim.new(0, 5)
+TabList.Padding = UDim.new(0, 4)
 TabList.HorizontalAlignment = Enum.HorizontalAlignment.Center
 TabList.VerticalAlignment = Enum.VerticalAlignment.Center
 TabList.Parent = LeftTabs
@@ -316,9 +395,9 @@ local function CreatePage(name, iconId)
     pad.Parent = sf
 
     local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(1, -10, 0, 34)
+    btn.Size = UDim2.new(1, -10, 0, 32)
     btn.BackgroundColor3 = Theme.Card
-    btn.Text = "  " .. name
+    btn.Text = "   " .. name
     btn.TextColor3 = Theme.Sub
     btn.TextSize = 11
     btn.Font = Enum.Font.GothamBold
@@ -370,26 +449,36 @@ local function AddSection(parent, text)
     lbl.Parent = parent
 end
 
+-- زر نظيف بدون أي تداخل مع الأيقونة (TextLabel مستقل بداخل الزر)
 local function AddBtn(parent, label, iconId, hot, fn)
     local b = Instance.new("TextButton")
     b.LayoutOrder = NextOrder()
     b.Size = UDim2.new(1, 0, 0, 32)
     b.BackgroundColor3 = hot and Theme.AccentDim or Theme.Card
-    b.Text = "      " .. label
-    b.TextColor3 = Theme.Text
-    b.TextSize = 11
-    b.Font = Enum.Font.GothamSemibold
-    b.TextXAlignment = Enum.TextXAlignment.Left
+    b.Text = ""
+    b.AutoButtonColor = false
     b.Parent = parent
     Corner(b, 8)
     Stroke(b, hot and Theme.Accent or Theme.Border, 1)
 
     local ic = Instance.new("ImageLabel")
     ic.Size = UDim2.fromOffset(16, 16)
-    ic.Position = UDim2.fromOffset(8, 8)
+    ic.Position = UDim2.fromOffset(10, 8)
     ic.BackgroundTransparency = 1
     ic.Image = iconId or Icons.Target
     ic.Parent = b
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, -38, 1, 0)
+    lbl.Position = UDim2.fromOffset(32, 0)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = label
+    lbl.TextColor3 = Theme.Text
+    lbl.TextSize = 11
+    lbl.Font = Enum.Font.GothamSemibold
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.TextTruncate = Enum.TextTruncate.AtEnd
+    lbl.Parent = b
 
     b.MouseButton1Click:Connect(function()
         TweenService:Create(b, TweenInfo.new(0.07), { BackgroundColor3 = Theme.Accent }):Play()
@@ -412,26 +501,28 @@ local function AddTgl(parent, label, iconId, initVal, fn)
     row.Size = UDim2.new(1, 0, 0, 32)
     row.BackgroundColor3 = Theme.Card
     row.Text = ""
+    row.AutoButtonColor = false
     row.Parent = parent
     Corner(row, 8)
     Stroke(row, Theme.Border, 1)
 
     local ic = Instance.new("ImageLabel")
     ic.Size = UDim2.fromOffset(16, 16)
-    ic.Position = UDim2.fromOffset(8, 8)
+    ic.Position = UDim2.fromOffset(10, 8)
     ic.BackgroundTransparency = 1
     ic.Image = iconId or Icons.Target
     ic.Parent = row
 
     local lbl = Instance.new("TextLabel")
-    lbl.Size = UDim2.new(1, -76, 1, 0)
-    lbl.Position = UDim2.fromOffset(30, 0)
+    lbl.Size = UDim2.new(1, -84, 1, 0)
+    lbl.Position = UDim2.fromOffset(32, 0)
     lbl.BackgroundTransparency = 1
     lbl.Text = label
     lbl.TextColor3 = Theme.Text
     lbl.TextSize = 11
     lbl.Font = Enum.Font.GothamSemibold
     lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.TextTruncate = Enum.TextTruncate.AtEnd
     lbl.Parent = row
 
     local pill = Instance.new("Frame")
@@ -548,17 +639,18 @@ local function AddBox(parent, ph, fn)
     tb.Parent = parent
     Corner(tb, 8)
     Stroke(tb, Theme.Border, 1)
-    tb.FocusLost:Connect(function()
+    tb:GetPropertyChangedSignal("Text"):Connect(function()
         if fn then fn(tb.Text) end
     end)
     return tb
 end
 
--- التبويبات الأربعة المنظمة والمفصولة بدقة
+-- التبويبات: Target | Bang | Furniture | Balls | Chaos
 local TabTarget = CreatePage("Target", Icons.Target)
+local TabBang = CreatePage("Bang", Icons.Fling)
 local TabFurniture = CreatePage("Furniture", Icons.Furniture)
 local TabBalls = CreatePage("Balls", Icons.Balls)
-local TabChaos = CreatePage("Chaos", Icons.Fling)
+local TabChaos = CreatePage("Chaos", Icons.Speed)
 
 Pages["Target"].Visible = true
 TabBtns["Target"].BackgroundColor3 = Theme.Accent
@@ -596,7 +688,7 @@ local TargetSubLbl = Instance.new("TextLabel")
 TargetSubLbl.Size = UDim2.new(1, -48, 0, 16)
 TargetSubLbl.Position = UDim2.fromOffset(45, 22)
 TargetSubLbl.BackgroundTransparency = 1
-TargetSubLbl.Text = "اكتب اسم اللاعب أو اختر من الأسفل"
+TargetSubLbl.Text = "اكتب اسم اللاعب أو اختر من القائمة"
 TargetSubLbl.TextColor3 = Theme.Sub
 TargetSubLbl.TextSize = 10
 TargetSubLbl.Font = Enum.Font.Gotham
@@ -610,42 +702,68 @@ local function RefreshTargetCard(plr)
         AvatarImg.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(plr.UserId) .. "&w=150&h=150"
     else
         TargetNameLbl.Text = "No Target Selected"
-        TargetSubLbl.Text = "اكتب اسم اللاعب أو اختر من الأسفل"
+        TargetSubLbl.Text = "اكتب اسم اللاعب أو اختر من القائمة"
         AvatarImg.Image = Icons.DefaultAvatar
     end
 end
 
-local QuickPlayersHolder = Instance.new("Frame")
-QuickPlayersHolder.LayoutOrder = NextOrder()
-QuickPlayersHolder.Size = UDim2.new(1, 0, 0, 34)
-QuickPlayersHolder.BackgroundTransparency = 1
-QuickPlayersHolder.Parent = TabTarget
+local activeHighlight = nil
+local function UpdateHighlight(enabled)
+    if activeHighlight then
+        activeHighlight:Destroy()
+        activeHighlight = nil
+    end
+    if enabled then
+        local t = ResolveTarget()
+        if t and t.Character then
+            local hl = Instance.new("Highlight")
+            hl.Name = "GodChaosHighlight"
+            hl.FillColor = Theme.Accent
+            hl.OutlineColor = Theme.Text
+            hl.FillTransparency = 0.45
+            hl.Parent = t.Character
+            activeHighlight = hl
+        end
+    end
+end
+
+-- نظام اختيار محسن: شريط أفقي قابل للتمرير لجميع اللاعبين
+local QuickPlayersScroll = Instance.new("ScrollingFrame")
+QuickPlayersScroll.LayoutOrder = NextOrder()
+QuickPlayersScroll.Size = UDim2.new(1, 0, 0, 36)
+QuickPlayersScroll.BackgroundTransparency = 1
+QuickPlayersScroll.ScrollBarThickness = 2
+QuickPlayersScroll.CanvasSize = UDim2.fromOffset(0, 0)
+QuickPlayersScroll.AutomaticCanvasSize = Enum.AutomaticSize.X
+QuickPlayersScroll.Parent = TabTarget
 
 local QuickList = Instance.new("UIListLayout")
 QuickList.FillDirection = Enum.FillDirection.Horizontal
 QuickList.Padding = UDim.new(0, 5)
-QuickList.Parent = QuickPlayersHolder
+QuickList.VerticalAlignment = Enum.VerticalAlignment.Center
+QuickList.Parent = QuickPlayersScroll
 
 local function RebuildQuickPlayers()
-    for _, ch in ipairs(QuickPlayersHolder:GetChildren()) do
+    for _, ch in ipairs(QuickPlayersScroll:GetChildren()) do
         if ch:IsA("TextButton") then ch:Destroy() end
     end
     for _, plr in ipairs(Players:GetPlayers()) do
         if plr ~= LocalPlayer then
             local chip = Instance.new("TextButton")
-            chip.Size = UDim2.fromOffset(82, 30)
+            chip.Size = UDim2.fromOffset(88, 28)
             chip.BackgroundColor3 = Theme.Card
             chip.Text = plr.DisplayName
             chip.TextColor3 = Theme.Text
             chip.TextTruncate = Enum.TextTruncate.AtEnd
             chip.TextSize = 10
             chip.Font = Enum.Font.GothamSemibold
-            chip.Parent = QuickPlayersHolder
+            chip.Parent = QuickPlayersScroll
             Corner(chip, 7)
             Stroke(chip, Theme.Border, 1)
             chip.MouseButton1Click:Connect(function()
-                getgenv().OrgHubState.TargetQuery = plr.Name
+                getgenv().GodChaosState.TargetQuery = plr.Name
                 RefreshTargetCard(plr)
+                if getgenv().GodChaosState.HighlightTarget then UpdateHighlight(true) end
             end)
         end
     end
@@ -697,7 +815,6 @@ local function BallInsideTargetFling()
             hitCount += 1
             for _ = 1, 5 do
                 if not b.Parent or not tRoot.Parent then break end
-                -- نقل الكرة مباشرة داخل جسم الهدف دون وضعك أنت في المنتصف
                 b.CFrame = tRoot.CFrame
                 b.AssemblyLinearVelocity = Vector3.new(0, 320, 0) + (tRoot.CFrame.LookVector * 180)
                 b.AssemblyAngularVelocity = Vector3.new(60, 60, 60)
@@ -745,7 +862,6 @@ local function PullBallsToMe()
     StatusLbl.Text = "Pulled " .. tostring(math.min(#balls, 8)) .. " balls"
 end
 
--- دوال الأثاث والكنب فقط (مفصولة بالكامل عن الكرات)
 local function FlingFurniture(orbitFirst)
     local target = ResolveTarget()
     local tRoot = target and GetRoot(target.Character)
@@ -794,26 +910,6 @@ local function FlingFurniture(orbitFirst)
     return count
 end
 
-local activeHighlight = nil
-local function UpdateHighlight(enabled)
-    if activeHighlight then
-        activeHighlight:Destroy()
-        activeHighlight = nil
-    end
-    if enabled then
-        local t = ResolveTarget()
-        if t and t.Character then
-            local hl = Instance.new("Highlight")
-            hl.Name = "OrgHubHighlight"
-            hl.FillColor = Theme.Accent
-            hl.OutlineColor = Theme.Text
-            hl.FillTransparency = 0.45
-            hl.Parent = t.Character
-            activeHighlight = hl
-        end
-    end
-end
-
 local function ScanServerObjects()
     local lines = { "=== ALAWI SCANNER REPORT ===" }
     for _, srv in ipairs({ ReplicatedStorage, Workspace }) do
@@ -830,29 +926,48 @@ local function ScanServerObjects()
     end
 end
 
--- 1) تبويب Target: الهدف + كل أنواع Bang + الحركات
-AddBox(TargetTab, "اسم اللاعب أو Display Name...", function(v)
-    getgenv().OrgHubState.TargetQuery = v
+-- 1) تبويب Target: اختيار محسن + انتقال + مراقبة + كشف الصناديق
+AddBox(TargetTab, "ابحث عن اسم اللاعب...", function(v)
+    getgenv().GodChaosState.TargetQuery = v
     local p = ResolveTarget()
     RefreshTargetCard(p)
-    if getgenv().OrgHubState.HighlightTarget then UpdateHighlight(true) end
+    if getgenv().GodChaosState.HighlightTarget then UpdateHighlight(true) end
 end)
 
-AddBtn(TargetTab, "اختيار لاعب عشوائي", Icons.Target, false, function()
-    local st = getgenv().OrgHubState
+AddBtn(TargetTab, "اختيار أقرب لاعب (Nearest)", Icons.Target, false, function()
+    local p = GetNearestPlayer()
+    if p then
+        getgenv().GodChaosState.TargetQuery = p.Name
+        RefreshTargetCard(p)
+        if getgenv().GodChaosState.HighlightTarget then UpdateHighlight(true) end
+    end
+end)
+
+AddBtn(TargetTab, "اختيار لاعب عشوائي (Random)", Icons.Target, false, function()
+    local st = getgenv().GodChaosState
     local old = st.TargetQuery
     st.TargetQuery = "random"
     local p = ResolveTarget()
     st.TargetQuery = p and p.Name or old
     RefreshTargetCard(p)
-    if getgenv().OrgHubState.HighlightTarget then UpdateHighlight(true) end
+    if getgenv().GodChaosState.HighlightTarget then UpdateHighlight(true) end
 end)
 
-AddBtn(TargetTab, "نسخ معلومات الهدف", Icons.Target, false, function()
-    local p = ResolveTarget()
-    if p and setclipboard then
-        setclipboard(p.DisplayName .. " | @" .. p.Name .. " | ID: " .. tostring(p.UserId))
-        StatusLbl.Text = "Target Info Copied"
+AddTgl(TargetTab, "كشف اللاعبين بالصناديق (Box ESP)", Icons.Target, false, function(v)
+    getgenv().GodChaosState.BoxESP = v
+    if not v then ClearBoxESP() end
+end)
+
+AddTgl(TargetTab, "إبراز الهدف (Highlight)", Icons.Target, false, function(v)
+    getgenv().GodChaosState.HighlightTarget = v
+    UpdateHighlight(v)
+end)
+
+AddTgl(TargetTab, "مراقبة الكاميرا (View)", Icons.Target, false, function(v)
+    getgenv().GodChaosState.ViewTarget = v
+    if not v then
+        local hum = GetHum(LocalPlayer.Character)
+        if hum then Camera.CameraSubject = hum end
     end
 end)
 
@@ -886,87 +1001,70 @@ AddBtn(TargetTab, "انتقال فوق الهدف", Icons.Target, false, functio
     end
 end)
 
-AddTgl(TargetTab, "مراقبة الكاميرا (View)", Icons.Target, false, function(v)
-    getgenv().OrgHubState.ViewTarget = v
-    if not v then
-        local hum = GetHum(LocalPlayer.Character)
-        if hum then Camera.CameraSubject = hum end
-    end
-end)
-
-AddBtn(TargetTab, "إعادة الكاميرا لشخصيتي", Icons.Target, false, function()
-    getgenv().OrgHubState.ViewTarget = false
-    local hum = GetHum(LocalPlayer.Character)
-    if hum then Camera.CameraSubject = hum end
-end)
-
-AddTgl(TargetTab, "إبراز الهدف (Highlight)", Icons.Target, false, function(v)
-    getgenv().OrgHubState.HighlightTarget = v
-    UpdateHighlight(v)
-end)
-
-AddSection(TargetTab, "Bang & Positions")
-AddTgl(TargetTab, "Bang", Icons.Fling, false, function(v)
-    getgenv().OrgHubState.Mode = v and "Bang" or "None"
+-- 2) تبويب Bang: كل أنواع Bang + HeadSit + FaceSit + Orbit + Follow
+AddSection(TabBang, "Bang Types")
+AddTgl(TabBang, "Bang", Icons.Fling, false, function(v)
+    getgenv().GodChaosState.Mode = v and "Bang" or "None"
     if not v then ZeroPhysics(LocalPlayer.Character) end
 end)
 
-AddTgl(TargetTab, "Face Bang", Icons.Fling, false, function(v)
-    getgenv().OrgHubState.Mode = v and "FaceBang" or "None"
+AddTgl(TabBang, "Face Bang", Icons.Fling, false, function(v)
+    getgenv().GodChaosState.Mode = v and "FaceBang" or "None"
     if not v then ZeroPhysics(LocalPlayer.Character) end
 end)
 
-AddTgl(TargetTab, "Inverse Bang", Icons.Fling, false, function(v)
-    getgenv().OrgHubState.Mode = v and "InverseBang" or "None"
+AddTgl(TabBang, "Inverse Bang", Icons.Fling, false, function(v)
+    getgenv().GodChaosState.Mode = v and "InverseBang" or "None"
     if not v then ZeroPhysics(LocalPlayer.Character) end
 end)
 
-AddTgl(TargetTab, "Suck", Icons.Fling, false, function(v)
-    getgenv().OrgHubState.Mode = v and "Suck" or "None"
+AddTgl(TabBang, "Suck", Icons.Fling, false, function(v)
+    getgenv().GodChaosState.Mode = v and "Suck" or "None"
     if not v then ZeroPhysics(LocalPlayer.Character) end
 end)
 
-AddTgl(TargetTab, "HeadSit", Icons.Target, false, function(v)
-    getgenv().OrgHubState.Mode = v and "HeadSit" or "None"
+AddSection(TabBang, "Sit & Orbit")
+AddTgl(TabBang, "HeadSit", Icons.Target, false, function(v)
+    getgenv().GodChaosState.Mode = v and "HeadSit" or "None"
     if not v then ZeroPhysics(LocalPlayer.Character) end
 end)
 
-AddTgl(TargetTab, "FaceSit", Icons.Target, false, function(v)
-    getgenv().OrgHubState.Mode = v and "FaceSit" or "None"
+AddTgl(TabBang, "FaceSit", Icons.Target, false, function(v)
+    getgenv().GodChaosState.Mode = v and "FaceSit" or "None"
     if not v then ZeroPhysics(LocalPlayer.Character) end
 end)
 
-AddTgl(TargetTab, "التصاق خلف (Follow Back)", Icons.Target, false, function(v)
-    getgenv().OrgHubState.Mode = v and "FollowBack" or "None"
+AddTgl(TabBang, "دوران حول الهدف (Orbit)", Icons.Target, false, function(v)
+    getgenv().GodChaosState.Orbit = v
     if not v then ZeroPhysics(LocalPlayer.Character) end
 end)
 
-AddTgl(TargetTab, "التصاق أمام (Follow Front)", Icons.Target, false, function(v)
-    getgenv().OrgHubState.Mode = v and "FollowFront" or "None"
+AddTgl(TabBang, "دوران سريع (Fast Orbit)", Icons.Target, false, function(v)
+    getgenv().GodChaosState.FastOrbit = v
     if not v then ZeroPhysics(LocalPlayer.Character) end
 end)
 
-AddTgl(TargetTab, "تحليق فوق (Follow Above)", Icons.Target, false, function(v)
-    getgenv().OrgHubState.Mode = v and "FollowAbove" or "None"
+AddTgl(TabBang, "حركة جانبية (Strafe)", Icons.Target, false, function(v)
+    getgenv().GodChaosState.Strafe = v
     if not v then ZeroPhysics(LocalPlayer.Character) end
 end)
 
-AddTgl(TargetTab, "دوران حول الهدف (Orbit)", Icons.Target, false, function(v)
-    getgenv().OrgHubState.Orbit = v
+AddTgl(TabBang, "التصاق خلف (Follow Back)", Icons.Target, false, function(v)
+    getgenv().GodChaosState.Mode = v and "FollowBack" or "None"
     if not v then ZeroPhysics(LocalPlayer.Character) end
 end)
 
-AddTgl(TargetTab, "دوران سريع (Fast Orbit)", Icons.Target, false, function(v)
-    getgenv().OrgHubState.FastOrbit = v
+AddTgl(TabBang, "التصاق أمام (Follow Front)", Icons.Target, false, function(v)
+    getgenv().GodChaosState.Mode = v and "FollowFront" or "None"
     if not v then ZeroPhysics(LocalPlayer.Character) end
 end)
 
-AddTgl(TargetTab, "حركة جانبية (Strafe)", Icons.Target, false, function(v)
-    getgenv().OrgHubState.Strafe = v
+AddTgl(TabBang, "تحليق فوق (Follow Above)", Icons.Target, false, function(v)
+    getgenv().GodChaosState.Mode = v and "FollowAbove" or "None"
     if not v then ZeroPhysics(LocalPlayer.Character) end
 end)
 
--- 2) تبويب Furniture: الكنبة والمقاعد والأثاث فقط
+-- 3) تبويب Furniture: الكنبة والمقاعد والأثاث فقط
 AddSection(TabFurniture, "Couch & Furniture")
 AddBtn(TabFurniture, "تطيير الكنبة / المقاعد", Icons.Furniture, true, function()
     local n = FlingFurniture(false)
@@ -995,29 +1093,29 @@ AddBtn(TabFurniture, "الالتصاق بأقرب مقعد", Icons.Furniture, fa
 end)
 
 AddTgl(TabFurniture, "منع الجلوس (Anti-Sit)", Icons.Furniture, false, function(v)
-    getgenv().OrgHubState.AntiSit = v
+    getgenv().GodChaosState.AntiSit = v
 end)
 
--- 3) تبويب Balls: الكرات فقط (مع دخول الكرة داخل جسم الهدف + View + عودة)
+-- 4) تبويب Balls: الكرات فقط (دخول داخل جسم الهدف + View + عودة)
 AddSection(TabBalls, "Balls Fling & Ring")
 AddBtn(TabBalls, "فنق الكرات داخل الهدف + View", Icons.Balls, true, function()
     BallInsideTargetFling()
 end)
 
 AddTgl(TabBalls, "حلقة كرات (Ball Ring)", Icons.Balls, false, function(v)
-    getgenv().OrgHubState.BallRing = v
+    getgenv().GodChaosState.BallRing = v
 end)
 
 AddTgl(TabBalls, "عكس اتجاه الحلقة", Icons.Balls, false, function(v)
-    getgenv().OrgHubState.RingReverse = v
+    getgenv().GodChaosState.RingReverse = v
 end)
 
 AddSld(TabBalls, "قطر حلقة الكرات", 3, 20, 7, function(v)
-    getgenv().OrgHubState.BallRadius = v
+    getgenv().GodChaosState.BallRadius = v
 end)
 
 AddSld(TabBalls, "سرعة حلقة الكرات", 2, 24, 7, function(v)
-    getgenv().OrgHubState.BallSpeed = v
+    getgenv().GodChaosState.BallSpeed = v
 end)
 
 AddBtn(TabBalls, "إطلاق الكرات نحو الهدف", Icons.Balls, false, function()
@@ -1025,21 +1123,21 @@ AddBtn(TabBalls, "إطلاق الكرات نحو الهدف", Icons.Balls, false
 end)
 
 AddTgl(TabBalls, "عاصفة كرات (Ball Storm)", Icons.Balls, false, function(v)
-    getgenv().OrgHubState.BallStorm = v
+    getgenv().GodChaosState.BallStorm = v
 end)
 
 AddBtn(TabBalls, "سحب الكرات إليك", Icons.Balls, false, function()
     PullBallsToMe()
 end)
 
--- 4) تبويب Chaos: Fling + طيران + سرعة + مواقع
-AddSection(TabChaos, "Fling & Control")
+-- 5) تبويب Chaos: Fling + حركة + مواقع
+AddSection(TabChaos, "Fling")
 AddTgl(TabChaos, "Touch Fling", Icons.Fling, false, function(v)
-    getgenv().OrgHubState.TouchFling = v
+    getgenv().GodChaosState.TouchFling = v
 end)
 
 AddTgl(TabChaos, "Super Touch Fling", Icons.Fling, false, function(v)
-    getgenv().OrgHubState.SuperFling = v
+    getgenv().GodChaosState.SuperFling = v
 end)
 
 AddBtn(TabChaos, "دفع الهدف بقوة (Target Fling)", Icons.Fling, true, function()
@@ -1059,67 +1157,67 @@ AddBtn(TabChaos, "دفع الهدف بقوة (Target Fling)", Icons.Fling, true,
 end)
 
 AddTgl(TabChaos, "دفع القريبين (Nearby)", Icons.Fling, false, function(v)
-    getgenv().OrgHubState.FlingNearby = v
+    getgenv().GodChaosState.FlingNearby = v
 end)
 
 AddSld(TabChaos, "نطاق الدفع القريب", 6, 40, 16, function(v)
-    getgenv().OrgHubState.NearbyRange = v
+    getgenv().GodChaosState.NearbyRange = v
 end)
 
-AddSection(TabChaos, "Speed & Movement")
+AddSection(TabChaos, "Movement & World")
 AddTgl(TabChaos, "طيران (Fly Mode)", Icons.Speed, false, function(v)
-    getgenv().OrgHubState.Fly = v
+    getgenv().GodChaosState.Fly = v
     if not v then ZeroPhysics(LocalPlayer.Character) end
 end)
 
 AddSld(TabChaos, "سرعة الطيران", 20, 250, 75, function(v)
-    getgenv().OrgHubState.FlySpeed = v
+    getgenv().GodChaosState.FlySpeed = v
 end)
 
 AddSld(TabChaos, "سرعة المشي", 16, 350, 16, function(v)
-    getgenv().OrgHubState.WalkSpeed = v
+    getgenv().GodChaosState.WalkSpeed = v
     local hum = GetHum(LocalPlayer.Character)
     if hum then hum.WalkSpeed = v end
 end)
 
 AddSld(TabChaos, "قوة القفز", 50, 350, 50, function(v)
-    getgenv().OrgHubState.JumpPower = v
+    getgenv().GodChaosState.JumpPower = v
     local hum = GetHum(LocalPlayer.Character)
     if hum then hum.UseJumpPower = true; hum.JumpPower = v end
 end)
 
 AddSld(TabChaos, "مجال الرؤية (FOV)", 70, 120, 70, function(v)
-    getgenv().OrgHubState.FOV = v
+    getgenv().GodChaosState.FOV = v
     Camera.FieldOfView = v
 end)
 
 AddTgl(TabChaos, "قفز تلقائي (Auto Jump)", Icons.Speed, false, function(v)
-    getgenv().OrgHubState.AutoJump = v
+    getgenv().GodChaosState.AutoJump = v
 end)
 
 AddTgl(TabChaos, "جاذبية خفيفة (Low Gravity)", Icons.Speed, false, function(v)
-    getgenv().OrgHubState.LowGravity = v
+    getgenv().GodChaosState.LowGravity = v
     Workspace.Gravity = v and 45 or 196.2
 end)
 
 AddTgl(TabChaos, "Noclip", Icons.Speed, false, function(v)
-    getgenv().OrgHubState.Noclip = v
+    getgenv().GodChaosState.Noclip = v
 end)
 
 AddTgl(TabChaos, "Spin", Icons.Speed, false, function(v)
-    getgenv().OrgHubState.Spin = v
+    getgenv().GodChaosState.Spin = v
 end)
 
 AddSld(TabChaos, "سرعة الدوران", 10, 280, 90, function(v)
-    getgenv().OrgHubState.SpinSpeed = v
+    getgenv().GodChaosState.SpinSpeed = v
 end)
 
-AddTgl(TabChaos, "Fake Lag", Icons.Chaos, false, function(v)
-    getgenv().OrgHubState.FakeLag = v
+AddTgl(TabChaos, "Fake Lag", Icons.Speed, false, function(v)
+    getgenv().GodChaosState.FakeLag = v
 end)
 
 AddTgl(TabChaos, "Click TP", Icons.Speed, false, function(v)
-    getgenv().OrgHubState.ClickTP = v
+    getgenv().GodChaosState.ClickTP = v
 end)
 
 AddBtn(TabChaos, "حفظ الموقع (Save)", Icons.Target, false, function()
@@ -1137,12 +1235,13 @@ AddBtn(TabChaos, "فحص Remotes", Icons.Target, false, function()
 end)
 
 AddBtn(TabChaos, "إيقاف كل شيء (Stop)", Icons.Fling, true, function()
-    local st = getgenv().OrgHubState
+    local st = getgenv().GodChaosState
     for k, val in pairs(st) do
         if type(val) == "boolean" then st[k] = false end
     end
     st.Mode = "None"
     Workspace.Gravity = 196.2
+    ClearBoxESP()
     UpdateHighlight(false)
     ZeroPhysics(LocalPlayer.Character)
     local hum = GetHum(LocalPlayer.Character)
@@ -1152,7 +1251,7 @@ end)
 
 local mouse = LocalPlayer:GetMouse()
 mouse.Button1Down:Connect(function()
-    if getgenv().OrgHubState.ClickTP and mouse.Hit then
+    if getgenv().GodChaosState.ClickTP and mouse.Hit then
         local root = GetRoot(LocalPlayer.Character)
         if root then
             SavePos()
@@ -1163,7 +1262,7 @@ end)
 
 LocalPlayer.CharacterAdded:Connect(function(char)
     task.wait(0.25)
-    local st = getgenv().OrgHubState
+    local st = getgenv().GodChaosState
     local hum = GetHum(char)
     if hum then
         hum.WalkSpeed = st.WalkSpeed
@@ -1178,12 +1277,55 @@ LocalPlayer.CharacterAdded:Connect(function(char)
     end
 end)
 
+-- تحديث صناديق ESP للاعبين
+local function UpdateBoxESP()
+    local st = getgenv().GodChaosState
+    if not st.BoxESP then return end
+    local myRoot = GetRoot(LocalPlayer.Character)
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer then
+            EnsureBoxForPlayer(plr)
+            local entry = EspBoxes[plr]
+            local char = plr.Character
+            local root = GetRoot(char)
+            local head = char and char:FindFirstChild("Head")
+            if entry and root and head then
+                local topWorld = head.Position + Vector3.new(0, 1.1, 0)
+                local botWorld = root.Position - Vector3.new(0, 3.0, 0)
+                local topPos, topVis = Camera:WorldToViewportPoint(topWorld)
+                local botPos, botVis = Camera:WorldToViewportPoint(botWorld)
+                if topVis or botVis then
+                    local h = math.clamp(math.abs(botPos.Y - topPos.Y), 22, 240)
+                    local w = math.clamp(h * 0.62, 16, 160)
+                    local cx = (topPos.X + botPos.X) * 0.5
+                    local cy = (topPos.Y + botPos.Y) * 0.5
+                    entry.Box.Size = UDim2.fromOffset(w, h)
+                    entry.Box.Position = UDim2.fromOffset(cx - w * 0.5, cy - h * 0.5)
+                    entry.Box.Visible = true
+
+                    local dist = myRoot and math.floor((root.Position - myRoot.Position).Magnitude) or 0
+                    entry.Tag.Text = " " .. plr.DisplayName .. " [" .. tostring(dist) .. "m] "
+                    entry.Tag.Size = UDim2.fromOffset(math.max(54, #entry.Tag.Text * 6), 16)
+                    entry.Tag.Position = UDim2.fromOffset(cx - entry.Tag.Size.X.Offset * 0.5, (cy - h * 0.5) - 18)
+                    entry.Tag.Visible = true
+                else
+                    entry.Box.Visible = false
+                    entry.Tag.Visible = false
+                end
+            elseif entry then
+                entry.Box.Visible = false
+                entry.Tag.Visible = false
+            end
+        end
+    end
+end
+
 -- حلقة الكرات (Ball Ring & Ball Storm + Reverse)
 task.spawn(function()
     local angle = 0
     while true do
         local dt = RunService.Heartbeat:Wait()
-        local st = getgenv().OrgHubState
+        local st = getgenv().GodChaosState
         if st.BallRing or st.BallStorm then
             local target = ResolveTarget()
             local tRoot = target and GetRoot(target.Character)
@@ -1218,7 +1360,7 @@ local phase = 0
 local lagAcc = 0
 
 RunService.Stepped:Connect(function()
-    local st = getgenv().OrgHubState
+    local st = getgenv().GodChaosState
     local char = LocalPlayer.Character
     if not char then return end
     if st.Noclip or st.Fly then
@@ -1233,9 +1375,11 @@ RunService.Stepped:Connect(function()
 end)
 
 RunService.Heartbeat:Connect(function(dt)
-    local st = getgenv().OrgHubState
+    local st = getgenv().GodChaosState
     local target = ResolveTarget()
     StatusLbl.Text = (target and target.DisplayName or "No Target") .. " • " .. (st.BallRing and "Ring" or (st.Fly and "Fly" or st.Mode))
+
+    UpdateBoxESP()
 
     local char = LocalPlayer.Character
     local myRoot = GetRoot(char)
