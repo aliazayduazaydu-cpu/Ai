@@ -1,0 +1,1344 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+local Camera = Workspace.CurrentCamera
+
+if PlayerGui:FindFirstChild("AlawiOrganizedHub") then
+    PlayerGui.AlawiOrganizedHub:Destroy()
+end
+
+local Theme = {
+    Bg = Color3.fromRGB(11, 11, 15),
+    Panel = Color3.fromRGB(19, 19, 26),
+    Card = Color3.fromRGB(28, 28, 38),
+    Accent = Color3.fromRGB(235, 42, 64),
+    AccentDim = Color3.fromRGB(92, 18, 28),
+    Green = Color3.fromRGB(38, 204, 128),
+    Text = Color3.fromRGB(248, 248, 252),
+    Sub = Color3.fromRGB(156, 156, 174),
+    Border = Color3.fromRGB(50, 50, 66)
+}
+
+local Icons = {
+    Float = "rbxassetid://125586867521220",
+    Target = "rbxassetid://117609145053554",
+    Fling = "rbxassetid://134249614939233",
+    Furniture = "rbxassetid://6031097225",
+    Balls = "rbxassetid://6031280882",
+    Speed = "rbxassetid://6026568198",
+    DefaultAvatar = "rbxthumb://type=AvatarHeadShot&id=1&w=150&h=150"
+}
+
+getgenv().OrgHubState = getgenv().OrgHubState or {
+    TargetQuery = "",
+    SavedCF = nil,
+    AutoRecover = false,
+    HighlightTarget = false,
+    AntiSit = false,
+    ViewTarget = false,
+    Orbit = false,
+    FastOrbit = false,
+    Strafe = false,
+    OrbitRadius = 5,
+    OrbitSpeed = 8,
+    BallRing = false,
+    BallRadius = 7,
+    BallSpeed = 7,
+    BallStorm = false,
+    RingReverse = false,
+    AutoJump = false,
+    LowGravity = false,
+    TouchFling = false,
+    SuperFling = false,
+    FlingNearby = false,
+    NearbyRange = 16,
+    Fly = false,
+    FlySpeed = 75,
+    WalkSpeed = 16,
+    JumpPower = 50,
+    FOV = 70,
+    Noclip = false,
+    Spin = false,
+    SpinSpeed = 90,
+    FakeLag = false,
+    ClickTP = false,
+    Mode = "None"
+}
+
+local function GetRoot(char)
+    if not char then return nil end
+    return char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("Torso") or char:FindFirstChild("UpperTorso")
+end
+
+local function GetHum(char)
+    return char and char:FindFirstChildOfClass("Humanoid") or nil
+end
+
+local function ResolveTarget()
+    local q = (getgenv().OrgHubState.TargetQuery or ""):lower()
+    if q == "" then return nil end
+    if q == "random" then
+        local pool = {}
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= LocalPlayer and p.Character then table.insert(pool, p) end
+        end
+        return #pool > 0 and pool[math.random(1, #pool)] or nil
+    end
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer then
+            if p.Name:lower():sub(1, #q) == q or p.DisplayName:lower():sub(1, #q) == q then
+                return p
+            end
+        end
+    end
+    return nil
+end
+
+local function ZeroPhysics(char)
+    if not char then return end
+    local hum = GetHum(char)
+    if hum then
+        hum.PlatformStand = false
+        hum.Sit = false
+        pcall(function() hum:SetStateEnabled(Enum.HumanoidStateType.Seated, true) end)
+    end
+    for _, v in ipairs(char:GetDescendants()) do
+        if v:IsA("BasePart") then
+            v.AssemblyLinearVelocity = Vector3.zero
+            v.AssemblyAngularVelocity = Vector3.zero
+            v.Velocity = Vector3.zero
+            v.RotVelocity = Vector3.zero
+        end
+    end
+end
+
+local function SavePos()
+    local root = GetRoot(LocalPlayer.Character)
+    if root and root.AssemblyLinearVelocity.Magnitude < 80 then
+        getgenv().OrgHubState.SavedCF = root.CFrame
+    end
+end
+
+local function ReturnPosAndCam(prevSubject)
+    local cf = getgenv().OrgHubState.SavedCF
+    local char = LocalPlayer.Character
+    local root = GetRoot(char)
+    local hum = GetHum(char)
+    if char and root then
+        ZeroPhysics(char)
+        if cf then
+            for _ = 1, 6 do
+                root.CFrame = cf * CFrame.new(0, 0.5, 0)
+                ZeroPhysics(char)
+                task.wait()
+            end
+        end
+    end
+    if prevSubject then
+        Camera.CameraSubject = prevSubject
+    elseif hum then
+        Camera.CameraSubject = hum
+    end
+end
+
+local Gui = Instance.new("ScreenGui")
+Gui.Name = "AlawiOrganizedHub"
+Gui.ResetOnSpawn = false
+Gui.IgnoreGuiInset = true
+Gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+Gui.Parent = PlayerGui
+
+local function Corner(obj, r)
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, r or 8)
+    c.Parent = obj
+    return c
+end
+
+local function Stroke(obj, col, th)
+    local s = Instance.new("UIStroke")
+    s.Color = col or Theme.Border
+    s.Thickness = th or 1
+    s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    s.Parent = obj
+    return s
+end
+
+local function ClampToScreen(frame)
+    local vp = Camera and Camera.ViewportSize or Vector2.new(1280, 720)
+    local absX = frame.Position.X.Scale * vp.X + frame.Position.X.Offset
+    local absY = frame.Position.Y.Scale * vp.Y + frame.Position.Y.Offset
+    local x = math.clamp(absX, 6, math.max(6, vp.X - frame.AbsoluteSize.X - 6))
+    local y = math.clamp(absY, 6, math.max(6, vp.Y - frame.AbsoluteSize.Y - 6))
+    frame.Position = UDim2.fromOffset(x, y)
+end
+
+local function MakeDraggable(handle, frame)
+    local drag = false
+    local startIn, startPos
+    handle.InputBegan:Connect(function(inp)
+        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+            drag = true
+            startIn = inp.Position
+            startPos = frame.Position
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(inp)
+        if drag and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+            local d = inp.Position - startIn
+            frame.Position = UDim2.fromOffset(startPos.X.Offset + d.X, startPos.Y.Offset + d.Y)
+            ClampToScreen(frame)
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(inp)
+        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+            drag = false
+            ClampToScreen(frame)
+        end
+    end)
+end
+
+local FloatBtn = Instance.new("ImageButton")
+FloatBtn.Name = "FloatBtn"
+FloatBtn.Size = UDim2.fromOffset(46, 46)
+FloatBtn.Position = UDim2.fromOffset(14, 150)
+FloatBtn.BackgroundColor3 = Theme.Panel
+FloatBtn.Image = Icons.Float
+FloatBtn.ScaleType = Enum.ScaleType.Fit
+FloatBtn.Parent = Gui
+Corner(FloatBtn, 14)
+Stroke(FloatBtn, Theme.Accent, 1.5)
+MakeDraggable(FloatBtn, FloatBtn)
+
+-- نافذة عريضة ومرتبة (465 × 275)
+local Main = Instance.new("Frame")
+Main.Name = "Main"
+Main.Size = UDim2.fromOffset(465, 275)
+Main.Position = UDim2.fromOffset(68, 85)
+Main.BackgroundColor3 = Theme.Bg
+Main.Parent = Gui
+Corner(Main, 14)
+Stroke(Main, Theme.Border, 1.2)
+
+local TopBar = Instance.new("Frame")
+TopBar.Size = UDim2.new(1, 0, 0, 38)
+TopBar.BackgroundColor3 = Theme.Panel
+TopBar.BorderSizePixel = 0
+TopBar.Parent = Main
+Corner(TopBar, 14)
+
+local TopIcon = Instance.new("ImageLabel")
+TopIcon.Size = UDim2.fromOffset(22, 22)
+TopIcon.Position = UDim2.fromOffset(10, 8)
+TopIcon.BackgroundTransparency = 1
+TopIcon.Image = Icons.Float
+TopIcon.Parent = TopBar
+Corner(TopIcon, 6)
+
+local TitleLbl = Instance.new("TextLabel")
+TitleLbl.Size = UDim2.new(0.55, 0, 1, 0)
+TitleLbl.Position = UDim2.fromOffset(38, 0)
+TitleLbl.BackgroundTransparency = 1
+TitleLbl.Text = "ALAWI // GOD CHAOS UI"
+TitleLbl.TextColor3 = Theme.Text
+TitleLbl.TextSize = 13
+TitleLbl.Font = Enum.Font.GothamBold
+TitleLbl.TextXAlignment = Enum.TextXAlignment.Left
+TitleLbl.Parent = TopBar
+
+local StatusLbl = Instance.new("TextLabel")
+StatusLbl.Size = UDim2.new(0.42, -12, 1, 0)
+StatusLbl.Position = UDim2.new(0.57, 0, 0, 0)
+StatusLbl.BackgroundTransparency = 1
+StatusLbl.Text = "Ready • No Target"
+StatusLbl.TextColor3 = Theme.Green
+StatusLbl.TextSize = 10
+StatusLbl.Font = Enum.Font.GothamMedium
+StatusLbl.TextXAlignment = Enum.TextXAlignment.Right
+StatusLbl.Parent = TopBar
+
+MakeDraggable(TopBar, Main)
+FloatBtn.MouseButton1Click:Connect(function()
+    Main.Visible = not Main.Visible
+    if Main.Visible then ClampToScreen(Main) end
+end)
+
+local LeftTabs = Instance.new("Frame")
+LeftTabs.Size = UDim2.fromOffset(112, 224)
+LeftTabs.Position = UDim2.fromOffset(8, 44)
+LeftTabs.BackgroundColor3 = Theme.Panel
+LeftTabs.Parent = Main
+Corner(LeftTabs, 10)
+Stroke(LeftTabs, Theme.Border, 1)
+
+local TabList = Instance.new("UIListLayout")
+TabList.Padding = UDim.new(0, 5)
+TabList.HorizontalAlignment = Enum.HorizontalAlignment.Center
+TabList.VerticalAlignment = Enum.VerticalAlignment.Center
+TabList.Parent = LeftTabs
+
+local ContentArea = Instance.new("Frame")
+ContentArea.Size = UDim2.new(1, -132, 1, -52)
+ContentArea.Position = UDim2.fromOffset(126, 44)
+ContentArea.BackgroundTransparency = 1
+ContentArea.Parent = Main
+
+local Pages = {}
+local TabBtns = {}
+
+local function CreatePage(name, iconId)
+    local sf = Instance.new("ScrollingFrame")
+    sf.Name = name
+    sf.Size = UDim2.fromScale(1, 1)
+    sf.BackgroundTransparency = 1
+    sf.ScrollBarThickness = 4
+    sf.ScrollBarImageColor3 = Theme.Accent
+    sf.CanvasSize = UDim2.fromOffset(0, 0)
+    sf.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    sf.BorderSizePixel = 0
+    sf.Visible = false
+    sf.Parent = ContentArea
+
+    local layout = Instance.new("UIListLayout")
+    layout.Padding = UDim.new(0, 6)
+    layout.SortOrder = Enum.SortOrder.LayoutOrder
+    layout.Parent = sf
+
+    local pad = Instance.new("UIPadding")
+    pad.PaddingRight = UDim.new(0, 6)
+    pad.PaddingBottom = UDim.new(0, 10)
+    pad.Parent = sf
+
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, -10, 0, 34)
+    btn.BackgroundColor3 = Theme.Card
+    btn.Text = "  " .. name
+    btn.TextColor3 = Theme.Sub
+    btn.TextSize = 11
+    btn.Font = Enum.Font.GothamBold
+    btn.TextXAlignment = Enum.TextXAlignment.Left
+    btn.Parent = LeftTabs
+    Corner(btn, 8)
+
+    local tImg = Instance.new("ImageLabel")
+    tImg.Size = UDim2.fromOffset(14, 14)
+    tImg.Position = UDim2.new(1, -20, 0.5, -7)
+    tImg.BackgroundTransparency = 1
+    tImg.Image = iconId or Icons.Target
+    tImg.Parent = btn
+
+    btn.MouseButton1Click:Connect(function()
+        for pName, pFrame in pairs(Pages) do
+            pFrame.Visible = (pName == name)
+        end
+        for tName, tBtn in pairs(TabBtns) do
+            local active = (tName == name)
+            TweenService:Create(tBtn, TweenInfo.new(0.12), {
+                BackgroundColor3 = active and Theme.Accent or Theme.Card,
+                TextColor3 = active and Theme.Text or Theme.Sub
+            }):Play()
+        end
+    end)
+
+    Pages[name] = sf
+    TabBtns[name] = btn
+    return sf
+end
+
+local orderCounter = 0
+local function NextOrder()
+    orderCounter += 1
+    return orderCounter
+end
+
+local function AddSection(parent, text)
+    local lbl = Instance.new("TextLabel")
+    lbl.LayoutOrder = NextOrder()
+    lbl.Size = UDim2.new(1, 0, 0, 18)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = "— " .. text .. " —"
+    lbl.TextColor3 = Theme.Accent
+    lbl.TextSize = 10
+    lbl.Font = Enum.Font.GothamBold
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.Parent = parent
+end
+
+local function AddBtn(parent, label, iconId, hot, fn)
+    local b = Instance.new("TextButton")
+    b.LayoutOrder = NextOrder()
+    b.Size = UDim2.new(1, 0, 0, 32)
+    b.BackgroundColor3 = hot and Theme.AccentDim or Theme.Card
+    b.Text = "      " .. label
+    b.TextColor3 = Theme.Text
+    b.TextSize = 11
+    b.Font = Enum.Font.GothamSemibold
+    b.TextXAlignment = Enum.TextXAlignment.Left
+    b.Parent = parent
+    Corner(b, 8)
+    Stroke(b, hot and Theme.Accent or Theme.Border, 1)
+
+    local ic = Instance.new("ImageLabel")
+    ic.Size = UDim2.fromOffset(16, 16)
+    ic.Position = UDim2.fromOffset(8, 8)
+    ic.BackgroundTransparency = 1
+    ic.Image = iconId or Icons.Target
+    ic.Parent = b
+
+    b.MouseButton1Click:Connect(function()
+        TweenService:Create(b, TweenInfo.new(0.07), { BackgroundColor3 = Theme.Accent }):Play()
+        task.delay(0.1, function()
+            if b and b.Parent then
+                TweenService:Create(b, TweenInfo.new(0.12), {
+                    BackgroundColor3 = hot and Theme.AccentDim or Theme.Card
+                }):Play()
+            end
+        end)
+        if fn then fn() end
+    end)
+    return b
+end
+
+local function AddTgl(parent, label, iconId, initVal, fn)
+    local on = initVal or false
+    local row = Instance.new("TextButton")
+    row.LayoutOrder = NextOrder()
+    row.Size = UDim2.new(1, 0, 0, 32)
+    row.BackgroundColor3 = Theme.Card
+    row.Text = ""
+    row.Parent = parent
+    Corner(row, 8)
+    Stroke(row, Theme.Border, 1)
+
+    local ic = Instance.new("ImageLabel")
+    ic.Size = UDim2.fromOffset(16, 16)
+    ic.Position = UDim2.fromOffset(8, 8)
+    ic.BackgroundTransparency = 1
+    ic.Image = iconId or Icons.Target
+    ic.Parent = row
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, -76, 1, 0)
+    lbl.Position = UDim2.fromOffset(30, 0)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = label
+    lbl.TextColor3 = Theme.Text
+    lbl.TextSize = 11
+    lbl.Font = Enum.Font.GothamSemibold
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.Parent = row
+
+    local pill = Instance.new("Frame")
+    pill.Size = UDim2.fromOffset(38, 18)
+    pill.Position = UDim2.new(1, -46, 0.5, -9)
+    pill.BackgroundColor3 = on and Theme.Accent or Theme.Panel
+    pill.Parent = row
+    Corner(pill, 9)
+
+    local dot = Instance.new("Frame")
+    dot.Size = UDim2.fromOffset(14, 14)
+    dot.Position = on and UDim2.fromOffset(22, 2) or UDim2.fromOffset(2, 2)
+    dot.BackgroundColor3 = Theme.Text
+    dot.Parent = pill
+    Corner(dot, 7)
+
+    local function sync()
+        TweenService:Create(pill, TweenInfo.new(0.12), {
+            BackgroundColor3 = on and Theme.Accent or Theme.Panel
+        }):Play()
+        TweenService:Create(dot, TweenInfo.new(0.12), {
+            Position = on and UDim2.fromOffset(22, 2) or UDim2.fromOffset(2, 2)
+        }):Play()
+    end
+
+    row.MouseButton1Click:Connect(function()
+        on = not on
+        sync()
+        if fn then fn(on) end
+    end)
+
+    return {
+        Set = function(v)
+            on = v
+            sync()
+            if fn then fn(on) end
+        end
+    }
+end
+
+local function AddSld(parent, label, minV, maxV, defV, fn)
+    local cur = math.clamp(defV or minV, minV, maxV)
+    local box = Instance.new("Frame")
+    box.LayoutOrder = NextOrder()
+    box.Size = UDim2.new(1, 0, 0, 38)
+    box.BackgroundColor3 = Theme.Card
+    box.Parent = parent
+    Corner(box, 8)
+    Stroke(box, Theme.Border, 1)
+
+    local t = Instance.new("TextLabel")
+    t.Size = UDim2.new(1, -16, 0, 16)
+    t.Position = UDim2.fromOffset(8, 3)
+    t.BackgroundTransparency = 1
+    t.Text = label .. ": " .. tostring(cur)
+    t.TextColor3 = Theme.Text
+    t.TextSize = 10
+    t.Font = Enum.Font.GothamSemibold
+    t.TextXAlignment = Enum.TextXAlignment.Left
+    t.Parent = box
+
+    local rail = Instance.new("Frame")
+    rail.Size = UDim2.new(1, -16, 0, 7)
+    rail.Position = UDim2.fromOffset(8, 23)
+    rail.BackgroundColor3 = Theme.Panel
+    rail.Parent = box
+    Corner(rail, 4)
+
+    local fill = Instance.new("Frame")
+    fill.Size = UDim2.new((cur - minV) / math.max(1, (maxV - minV)), 0, 1, 0)
+    fill.BackgroundColor3 = Theme.Accent
+    fill.Parent = rail
+    Corner(fill, 4)
+
+    local sliding = false
+    local function setFromX(x)
+        local r = math.clamp((x - rail.AbsolutePosition.X) / math.max(1, rail.AbsoluteSize.X), 0, 1)
+        cur = math.floor(minV + (maxV - minV) * r)
+        fill.Size = UDim2.new(r, 0, 1, 0)
+        t.Text = label .. ": " .. tostring(cur)
+        if fn then fn(cur) end
+    end
+
+    rail.InputBegan:Connect(function(inp)
+        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+            sliding = true
+            setFromX(inp.Position.X)
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(inp)
+        if sliding and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+            setFromX(inp.Position.X)
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(inp)
+        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+            sliding = false
+        end
+    end)
+end
+
+local function AddBox(parent, ph, fn)
+    local tb = Instance.new("TextBox")
+    tb.LayoutOrder = NextOrder()
+    tb.Size = UDim2.new(1, 0, 0, 32)
+    tb.BackgroundColor3 = Theme.Card
+    tb.PlaceholderText = ph
+    tb.PlaceholderColor3 = Theme.Sub
+    tb.Text = ""
+    tb.TextColor3 = Theme.Text
+    tb.TextSize = 11
+    tb.Font = Enum.Font.Gotham
+    tb.ClearTextOnFocus = false
+    tb.Parent = parent
+    Corner(tb, 8)
+    Stroke(tb, Theme.Border, 1)
+    tb.FocusLost:Connect(function()
+        if fn then fn(tb.Text) end
+    end)
+    return tb
+end
+
+-- التبويبات الأربعة المنظمة والمفصولة بدقة
+local TabTarget = CreatePage("Target", Icons.Target)
+local TabFurniture = CreatePage("Furniture", Icons.Furniture)
+local TabBalls = CreatePage("Balls", Icons.Balls)
+local TabChaos = CreatePage("Chaos", Icons.Fling)
+
+Pages["Target"].Visible = true
+TabBtns["Target"].BackgroundColor3 = Theme.Accent
+TabBtns["Target"].TextColor3 = Theme.Text
+
+-- بطاقة الهدف مع صورة من Roblox
+local TargetCard = Instance.new("Frame")
+TargetCard.LayoutOrder = NextOrder()
+TargetCard.Size = UDim2.new(1, 0, 0, 44)
+TargetCard.BackgroundColor3 = Theme.Card
+TargetCard.Parent = TabTarget
+Corner(TargetCard, 8)
+Stroke(TargetCard, Theme.Accent, 1)
+
+local AvatarImg = Instance.new("ImageLabel")
+AvatarImg.Size = UDim2.fromOffset(34, 34)
+AvatarImg.Position = UDim2.fromOffset(5, 5)
+AvatarImg.BackgroundColor3 = Theme.Panel
+AvatarImg.Image = Icons.DefaultAvatar
+AvatarImg.Parent = TargetCard
+Corner(AvatarImg, 8)
+
+local TargetNameLbl = Instance.new("TextLabel")
+TargetNameLbl.Size = UDim2.new(1, -48, 0, 18)
+TargetNameLbl.Position = UDim2.fromOffset(45, 4)
+TargetNameLbl.BackgroundTransparency = 1
+TargetNameLbl.Text = "No Target Selected"
+TargetNameLbl.TextColor3 = Theme.Text
+TargetNameLbl.TextSize = 11
+TargetNameLbl.Font = Enum.Font.GothamBold
+TargetNameLbl.TextXAlignment = Enum.TextXAlignment.Left
+TargetNameLbl.Parent = TargetCard
+
+local TargetSubLbl = Instance.new("TextLabel")
+TargetSubLbl.Size = UDim2.new(1, -48, 0, 16)
+TargetSubLbl.Position = UDim2.fromOffset(45, 22)
+TargetSubLbl.BackgroundTransparency = 1
+TargetSubLbl.Text = "اكتب اسم اللاعب أو اختر من الأسفل"
+TargetSubLbl.TextColor3 = Theme.Sub
+TargetSubLbl.TextSize = 10
+TargetSubLbl.Font = Enum.Font.Gotham
+TargetSubLbl.TextXAlignment = Enum.TextXAlignment.Left
+TargetSubLbl.Parent = TargetCard
+
+local function RefreshTargetCard(plr)
+    if plr then
+        TargetNameLbl.Text = plr.DisplayName
+        TargetSubLbl.Text = "@" .. plr.Name .. " • ID: " .. tostring(plr.UserId)
+        AvatarImg.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(plr.UserId) .. "&w=150&h=150"
+    else
+        TargetNameLbl.Text = "No Target Selected"
+        TargetSubLbl.Text = "اكتب اسم اللاعب أو اختر من الأسفل"
+        AvatarImg.Image = Icons.DefaultAvatar
+    end
+end
+
+local QuickPlayersHolder = Instance.new("Frame")
+QuickPlayersHolder.LayoutOrder = NextOrder()
+QuickPlayersHolder.Size = UDim2.new(1, 0, 0, 34)
+QuickPlayersHolder.BackgroundTransparency = 1
+QuickPlayersHolder.Parent = TabTarget
+
+local QuickList = Instance.new("UIListLayout")
+QuickList.FillDirection = Enum.FillDirection.Horizontal
+QuickList.Padding = UDim.new(0, 5)
+QuickList.Parent = QuickPlayersHolder
+
+local function RebuildQuickPlayers()
+    for _, ch in ipairs(QuickPlayersHolder:GetChildren()) do
+        if ch:IsA("TextButton") then ch:Destroy() end
+    end
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer then
+            local chip = Instance.new("TextButton")
+            chip.Size = UDim2.fromOffset(82, 30)
+            chip.BackgroundColor3 = Theme.Card
+            chip.Text = plr.DisplayName
+            chip.TextColor3 = Theme.Text
+            chip.TextTruncate = Enum.TextTruncate.AtEnd
+            chip.TextSize = 10
+            chip.Font = Enum.Font.GothamSemibold
+            chip.Parent = QuickPlayersHolder
+            Corner(chip, 7)
+            Stroke(chip, Theme.Border, 1)
+            chip.MouseButton1Click:Connect(function()
+                getgenv().OrgHubState.TargetQuery = plr.Name
+                RefreshTargetCard(plr)
+            end)
+        end
+    end
+end
+RebuildQuickPlayers()
+Players.PlayerAdded:Connect(RebuildQuickPlayers)
+Players.PlayerRemoving:Connect(RebuildQuickPlayers)
+
+-- دوال الكرات (تتضمن الدخول داخل جسم الهدف + View + العودة للمكان والكاميرا)
+local function GetBalls()
+    local list = {}
+    local char = LocalPlayer.Character
+    for _, obj in ipairs(Workspace:GetDescendants()) do
+        if obj:IsA("BasePart") and not obj.Anchored and not obj:IsDescendantOf(char) then
+            local n = obj.Name:lower()
+            local p = obj.Parent and obj.Parent.Name:lower() or ""
+            if n:find("ball", 1, true) or n:find("soccer", 1, true) or n:find("basket", 1, true) or n:find("sphere", 1, true) or p:find("ball", 1, true) then
+                table.insert(list, obj)
+            end
+        end
+    end
+    return list
+end
+
+local function BallInsideTargetFling()
+    local target = ResolveTarget()
+    local tChar = target and target.Character
+    local tRoot = tChar and GetRoot(tChar)
+    local tHum = tChar and GetHum(tChar)
+    local myChar = LocalPlayer.Character
+    local myRoot = GetRoot(myChar)
+    if not (tRoot and myChar and myRoot) then
+        StatusLbl.Text = "Select target first!"
+        return
+    end
+
+    SavePos()
+    local prevSubject = Camera.CameraSubject
+    if tHum then
+        Camera.CameraSubject = tHum
+    end
+    StatusLbl.Text = "Ball Inside Fling..."
+
+    local balls = GetBalls()
+    local hitCount = 0
+    for i = 1, math.min(#balls, 8) do
+        local b = balls[i]
+        if b and b.Parent and not b.Anchored and tRoot.Parent then
+            hitCount += 1
+            for _ = 1, 5 do
+                if not b.Parent or not tRoot.Parent then break end
+                -- نقل الكرة مباشرة داخل جسم الهدف دون وضعك أنت في المنتصف
+                b.CFrame = tRoot.CFrame
+                b.AssemblyLinearVelocity = Vector3.new(0, 320, 0) + (tRoot.CFrame.LookVector * 180)
+                b.AssemblyAngularVelocity = Vector3.new(60, 60, 60)
+                task.wait()
+            end
+        end
+    end
+
+    ReturnPosAndCam(prevSubject)
+    StatusLbl.Text = "Ball Fling Done (" .. tostring(hitCount) .. ")"
+end
+
+local function LaunchBallsAtTarget()
+    local target = ResolveTarget()
+    local tRoot = target and GetRoot(target.Character)
+    local myRoot = GetRoot(LocalPlayer.Character)
+    if not (tRoot and myRoot) then return end
+    SavePos()
+    local prevSubject = Camera.CameraSubject
+    local balls = GetBalls()
+    for i = 1, math.min(#balls, 8) do
+        local b = balls[i]
+        if b and b.Parent and not b.Anchored then
+            myRoot.CFrame = b.CFrame * CFrame.new(0, 2, 0)
+            b.CFrame = tRoot.CFrame * CFrame.new(math.random(-2, 2), 1.5, math.random(-2, 2))
+            local d = tRoot.Position - b.Position
+            b.AssemblyLinearVelocity = (d.Magnitude > 0.1 and d.Unit or Vector3.new(0, 1, 0)) * 320 + Vector3.new(0, 140, 0)
+            task.wait(0.03)
+        end
+    end
+    ReturnPosAndCam(prevSubject)
+end
+
+local function PullBallsToMe()
+    local myRoot = GetRoot(LocalPlayer.Character)
+    if not myRoot then return end
+    local balls = GetBalls()
+    for i = 1, math.min(#balls, 8) do
+        local b = balls[i]
+        if b and b.Parent and not b.Anchored then
+            b.CFrame = myRoot.CFrame * CFrame.new(math.random(-4, 4), 2, math.random(-4, 4))
+            b.AssemblyLinearVelocity = Vector3.zero
+        end
+    end
+    StatusLbl.Text = "Pulled " .. tostring(math.min(#balls, 8)) .. " balls"
+end
+
+-- دوال الأثاث والكنب فقط (مفصولة بالكامل عن الكرات)
+local function FlingFurniture(orbitFirst)
+    local target = ResolveTarget()
+    local tRoot = target and GetRoot(target.Character)
+    local char = LocalPlayer.Character
+    local myRoot = GetRoot(char)
+    if not (tRoot and char and myRoot) then return 0 end
+
+    SavePos()
+    local prevSubject = Camera.CameraSubject
+    local items = {}
+    for _, obj in ipairs(Workspace:GetDescendants()) do
+        if obj:IsA("BasePart") and not obj.Anchored and not obj:IsDescendantOf(char) and not obj:IsDescendantOf(target.Character) then
+            local n = obj.Name:lower()
+            local p = obj.Parent and obj.Parent.Name:lower() or ""
+            if n:find("couch", 1, true) or n:find("sofa", 1, true) or n:find("chair", 1, true) or n:find("seat", 1, true) or n:find("bed", 1, true) or n:find("table", 1, true) or p:find("couch", 1, true) or p:find("sofa", 1, true) or obj:IsA("Seat") or obj:IsA("VehicleSeat") then
+                table.insert(items, obj)
+            end
+        end
+    end
+
+    local count = 0
+    for _, item in ipairs(items) do
+        if count >= 6 then break end
+        if item and item.Parent and not item.Anchored then
+            count += 1
+            if orbitFirst then
+                for a = 1, 6 do
+                    local ang = math.rad(a * 60)
+                    item.CFrame = tRoot.CFrame * CFrame.new(math.cos(ang) * 5, 1.5, math.sin(ang) * 5)
+                    task.wait(0.02)
+                end
+            end
+            for _ = 1, 6 do
+                if not item.Parent or not tRoot.Parent then break end
+                myRoot.CFrame = item.CFrame * CFrame.new(0, 1.8, 0)
+                myRoot.AssemblyLinearVelocity = Vector3.zero
+                item.CFrame = tRoot.CFrame * CFrame.new(math.random(-2, 2), 1.2, math.random(-2, 2))
+                local d = tRoot.Position - item.Position
+                item.AssemblyLinearVelocity = (d.Magnitude > 0.1 and d.Unit or Vector3.new(0, 1, 0)) * 310 + Vector3.new(0, 220, 0)
+                item.AssemblyAngularVelocity = Vector3.new(45, 45, 45)
+                task.wait()
+            end
+        end
+    end
+    ReturnPosAndCam(prevSubject)
+    return count
+end
+
+local activeHighlight = nil
+local function UpdateHighlight(enabled)
+    if activeHighlight then
+        activeHighlight:Destroy()
+        activeHighlight = nil
+    end
+    if enabled then
+        local t = ResolveTarget()
+        if t and t.Character then
+            local hl = Instance.new("Highlight")
+            hl.Name = "OrgHubHighlight"
+            hl.FillColor = Theme.Accent
+            hl.OutlineColor = Theme.Text
+            hl.FillTransparency = 0.45
+            hl.Parent = t.Character
+            activeHighlight = hl
+        end
+    end
+end
+
+local function ScanServerObjects()
+    local lines = { "=== ALAWI SCANNER REPORT ===" }
+    for _, srv in ipairs({ ReplicatedStorage, Workspace }) do
+        for _, d in ipairs(srv:GetDescendants()) do
+            if d:IsA("RemoteEvent") or d:IsA("RemoteFunction") then
+                table.insert(lines, "[" .. d.ClassName .. "] " .. d:GetFullName())
+            end
+        end
+    end
+    local txt = table.concat(lines, "\n")
+    if setclipboard then
+        setclipboard(txt)
+        StatusLbl.Text = "Copied " .. tostring(#lines) .. " lines"
+    end
+end
+
+-- 1) تبويب Target: الهدف + كل أنواع Bang + الحركات
+AddBox(TargetTab, "اسم اللاعب أو Display Name...", function(v)
+    getgenv().OrgHubState.TargetQuery = v
+    local p = ResolveTarget()
+    RefreshTargetCard(p)
+    if getgenv().OrgHubState.HighlightTarget then UpdateHighlight(true) end
+end)
+
+AddBtn(TargetTab, "اختيار لاعب عشوائي", Icons.Target, false, function()
+    local st = getgenv().OrgHubState
+    local old = st.TargetQuery
+    st.TargetQuery = "random"
+    local p = ResolveTarget()
+    st.TargetQuery = p and p.Name or old
+    RefreshTargetCard(p)
+    if getgenv().OrgHubState.HighlightTarget then UpdateHighlight(true) end
+end)
+
+AddBtn(TargetTab, "نسخ معلومات الهدف", Icons.Target, false, function()
+    local p = ResolveTarget()
+    if p and setclipboard then
+        setclipboard(p.DisplayName .. " | @" .. p.Name .. " | ID: " .. tostring(p.UserId))
+        StatusLbl.Text = "Target Info Copied"
+    end
+end)
+
+AddBtn(TargetTab, "انتقال إلى الهدف (TP)", Icons.Target, false, function()
+    local p = ResolveTarget()
+    local tRoot = p and GetRoot(p.Character)
+    local myRoot = GetRoot(LocalPlayer.Character)
+    if tRoot and myRoot then
+        SavePos()
+        myRoot.CFrame = tRoot.CFrame * CFrame.new(0, 0, 3)
+    end
+end)
+
+AddBtn(TargetTab, "انتقال خلف الهدف", Icons.Target, false, function()
+    local p = ResolveTarget()
+    local tRoot = p and GetRoot(p.Character)
+    local myRoot = GetRoot(LocalPlayer.Character)
+    if tRoot and myRoot then
+        SavePos()
+        myRoot.CFrame = tRoot.CFrame * CFrame.new(0, 0, 4.5)
+    end
+end)
+
+AddBtn(TargetTab, "انتقال فوق الهدف", Icons.Target, false, function()
+    local p = ResolveTarget()
+    local tRoot = p and GetRoot(p.Character)
+    local myRoot = GetRoot(LocalPlayer.Character)
+    if tRoot and myRoot then
+        SavePos()
+        myRoot.CFrame = tRoot.CFrame * CFrame.new(0, 7, 0)
+    end
+end)
+
+AddTgl(TargetTab, "مراقبة الكاميرا (View)", Icons.Target, false, function(v)
+    getgenv().OrgHubState.ViewTarget = v
+    if not v then
+        local hum = GetHum(LocalPlayer.Character)
+        if hum then Camera.CameraSubject = hum end
+    end
+end)
+
+AddBtn(TargetTab, "إعادة الكاميرا لشخصيتي", Icons.Target, false, function()
+    getgenv().OrgHubState.ViewTarget = false
+    local hum = GetHum(LocalPlayer.Character)
+    if hum then Camera.CameraSubject = hum end
+end)
+
+AddTgl(TargetTab, "إبراز الهدف (Highlight)", Icons.Target, false, function(v)
+    getgenv().OrgHubState.HighlightTarget = v
+    UpdateHighlight(v)
+end)
+
+AddSection(TargetTab, "Bang & Positions")
+AddTgl(TargetTab, "Bang", Icons.Fling, false, function(v)
+    getgenv().OrgHubState.Mode = v and "Bang" or "None"
+    if not v then ZeroPhysics(LocalPlayer.Character) end
+end)
+
+AddTgl(TargetTab, "Face Bang", Icons.Fling, false, function(v)
+    getgenv().OrgHubState.Mode = v and "FaceBang" or "None"
+    if not v then ZeroPhysics(LocalPlayer.Character) end
+end)
+
+AddTgl(TargetTab, "Inverse Bang", Icons.Fling, false, function(v)
+    getgenv().OrgHubState.Mode = v and "InverseBang" or "None"
+    if not v then ZeroPhysics(LocalPlayer.Character) end
+end)
+
+AddTgl(TargetTab, "Suck", Icons.Fling, false, function(v)
+    getgenv().OrgHubState.Mode = v and "Suck" or "None"
+    if not v then ZeroPhysics(LocalPlayer.Character) end
+end)
+
+AddTgl(TargetTab, "HeadSit", Icons.Target, false, function(v)
+    getgenv().OrgHubState.Mode = v and "HeadSit" or "None"
+    if not v then ZeroPhysics(LocalPlayer.Character) end
+end)
+
+AddTgl(TargetTab, "FaceSit", Icons.Target, false, function(v)
+    getgenv().OrgHubState.Mode = v and "FaceSit" or "None"
+    if not v then ZeroPhysics(LocalPlayer.Character) end
+end)
+
+AddTgl(TargetTab, "التصاق خلف (Follow Back)", Icons.Target, false, function(v)
+    getgenv().OrgHubState.Mode = v and "FollowBack" or "None"
+    if not v then ZeroPhysics(LocalPlayer.Character) end
+end)
+
+AddTgl(TargetTab, "التصاق أمام (Follow Front)", Icons.Target, false, function(v)
+    getgenv().OrgHubState.Mode = v and "FollowFront" or "None"
+    if not v then ZeroPhysics(LocalPlayer.Character) end
+end)
+
+AddTgl(TargetTab, "تحليق فوق (Follow Above)", Icons.Target, false, function(v)
+    getgenv().OrgHubState.Mode = v and "FollowAbove" or "None"
+    if not v then ZeroPhysics(LocalPlayer.Character) end
+end)
+
+AddTgl(TargetTab, "دوران حول الهدف (Orbit)", Icons.Target, false, function(v)
+    getgenv().OrgHubState.Orbit = v
+    if not v then ZeroPhysics(LocalPlayer.Character) end
+end)
+
+AddTgl(TargetTab, "دوران سريع (Fast Orbit)", Icons.Target, false, function(v)
+    getgenv().OrgHubState.FastOrbit = v
+    if not v then ZeroPhysics(LocalPlayer.Character) end
+end)
+
+AddTgl(TargetTab, "حركة جانبية (Strafe)", Icons.Target, false, function(v)
+    getgenv().OrgHubState.Strafe = v
+    if not v then ZeroPhysics(LocalPlayer.Character) end
+end)
+
+-- 2) تبويب Furniture: الكنبة والمقاعد والأثاث فقط
+AddSection(TabFurniture, "Couch & Furniture")
+AddBtn(TabFurniture, "تطيير الكنبة / المقاعد", Icons.Furniture, true, function()
+    local n = FlingFurniture(false)
+    StatusLbl.Text = "Furniture: " .. tostring(n)
+end)
+
+AddBtn(TabFurniture, "دوران وتطيير الكنبة", Icons.Furniture, true, function()
+    local n = FlingFurniture(true)
+    StatusLbl.Text = "Orbit Couch: " .. tostring(n)
+end)
+
+AddBtn(TabFurniture, "الالتصاق بأقرب مقعد", Icons.Furniture, false, function()
+    local myRoot = GetRoot(LocalPlayer.Character)
+    if not myRoot then return end
+    local best, dist = nil, math.huge
+    for _, d in ipairs(Workspace:GetDescendants()) do
+        if d:IsA("Seat") or d:IsA("VehicleSeat") then
+            local mag = (d.Position - myRoot.Position).Magnitude
+            if mag < dist then dist = mag; best = d end
+        end
+    end
+    if best then
+        SavePos()
+        myRoot.CFrame = best.CFrame * CFrame.new(0, 1.5, 0)
+    end
+end)
+
+AddTgl(TabFurniture, "منع الجلوس (Anti-Sit)", Icons.Furniture, false, function(v)
+    getgenv().OrgHubState.AntiSit = v
+end)
+
+-- 3) تبويب Balls: الكرات فقط (مع دخول الكرة داخل جسم الهدف + View + عودة)
+AddSection(TabBalls, "Balls Fling & Ring")
+AddBtn(TabBalls, "فنق الكرات داخل الهدف + View", Icons.Balls, true, function()
+    BallInsideTargetFling()
+end)
+
+AddTgl(TabBalls, "حلقة كرات (Ball Ring)", Icons.Balls, false, function(v)
+    getgenv().OrgHubState.BallRing = v
+end)
+
+AddTgl(TabBalls, "عكس اتجاه الحلقة", Icons.Balls, false, function(v)
+    getgenv().OrgHubState.RingReverse = v
+end)
+
+AddSld(TabBalls, "قطر حلقة الكرات", 3, 20, 7, function(v)
+    getgenv().OrgHubState.BallRadius = v
+end)
+
+AddSld(TabBalls, "سرعة حلقة الكرات", 2, 24, 7, function(v)
+    getgenv().OrgHubState.BallSpeed = v
+end)
+
+AddBtn(TabBalls, "إطلاق الكرات نحو الهدف", Icons.Balls, false, function()
+    LaunchBallsAtTarget()
+end)
+
+AddTgl(TabBalls, "عاصفة كرات (Ball Storm)", Icons.Balls, false, function(v)
+    getgenv().OrgHubState.BallStorm = v
+end)
+
+AddBtn(TabBalls, "سحب الكرات إليك", Icons.Balls, false, function()
+    PullBallsToMe()
+end)
+
+-- 4) تبويب Chaos: Fling + طيران + سرعة + مواقع
+AddSection(TabChaos, "Fling & Control")
+AddTgl(TabChaos, "Touch Fling", Icons.Fling, false, function(v)
+    getgenv().OrgHubState.TouchFling = v
+end)
+
+AddTgl(TabChaos, "Super Touch Fling", Icons.Fling, false, function(v)
+    getgenv().OrgHubState.SuperFling = v
+end)
+
+AddBtn(TabChaos, "دفع الهدف بقوة (Target Fling)", Icons.Fling, true, function()
+    local p = ResolveTarget()
+    local tRoot = p and GetRoot(p.Character)
+    local myRoot = GetRoot(LocalPlayer.Character)
+    if not (tRoot and myRoot) then return end
+    SavePos()
+    local prevSubject = Camera.CameraSubject
+    for i = 1, 14 do
+        myRoot.CFrame = tRoot.CFrame * CFrame.Angles(0, math.rad(i * 45), 0)
+        myRoot.AssemblyLinearVelocity = Vector3.new(9e7, 9e7, 9e7)
+        myRoot.AssemblyAngularVelocity = Vector3.new(9e7, 9e7, 9e7)
+        task.wait()
+    end
+    ReturnPosAndCam(prevSubject)
+end)
+
+AddTgl(TabChaos, "دفع القريبين (Nearby)", Icons.Fling, false, function(v)
+    getgenv().OrgHubState.FlingNearby = v
+end)
+
+AddSld(TabChaos, "نطاق الدفع القريب", 6, 40, 16, function(v)
+    getgenv().OrgHubState.NearbyRange = v
+end)
+
+AddSection(TabChaos, "Speed & Movement")
+AddTgl(TabChaos, "طيران (Fly Mode)", Icons.Speed, false, function(v)
+    getgenv().OrgHubState.Fly = v
+    if not v then ZeroPhysics(LocalPlayer.Character) end
+end)
+
+AddSld(TabChaos, "سرعة الطيران", 20, 250, 75, function(v)
+    getgenv().OrgHubState.FlySpeed = v
+end)
+
+AddSld(TabChaos, "سرعة المشي", 16, 350, 16, function(v)
+    getgenv().OrgHubState.WalkSpeed = v
+    local hum = GetHum(LocalPlayer.Character)
+    if hum then hum.WalkSpeed = v end
+end)
+
+AddSld(TabChaos, "قوة القفز", 50, 350, 50, function(v)
+    getgenv().OrgHubState.JumpPower = v
+    local hum = GetHum(LocalPlayer.Character)
+    if hum then hum.UseJumpPower = true; hum.JumpPower = v end
+end)
+
+AddSld(TabChaos, "مجال الرؤية (FOV)", 70, 120, 70, function(v)
+    getgenv().OrgHubState.FOV = v
+    Camera.FieldOfView = v
+end)
+
+AddTgl(TabChaos, "قفز تلقائي (Auto Jump)", Icons.Speed, false, function(v)
+    getgenv().OrgHubState.AutoJump = v
+end)
+
+AddTgl(TabChaos, "جاذبية خفيفة (Low Gravity)", Icons.Speed, false, function(v)
+    getgenv().OrgHubState.LowGravity = v
+    Workspace.Gravity = v and 45 or 196.2
+end)
+
+AddTgl(TabChaos, "Noclip", Icons.Speed, false, function(v)
+    getgenv().OrgHubState.Noclip = v
+end)
+
+AddTgl(TabChaos, "Spin", Icons.Speed, false, function(v)
+    getgenv().OrgHubState.Spin = v
+end)
+
+AddSld(TabChaos, "سرعة الدوران", 10, 280, 90, function(v)
+    getgenv().OrgHubState.SpinSpeed = v
+end)
+
+AddTgl(TabChaos, "Fake Lag", Icons.Chaos, false, function(v)
+    getgenv().OrgHubState.FakeLag = v
+end)
+
+AddTgl(TabChaos, "Click TP", Icons.Speed, false, function(v)
+    getgenv().OrgHubState.ClickTP = v
+end)
+
+AddBtn(TabChaos, "حفظ الموقع (Save)", Icons.Target, false, function()
+    SavePos()
+    StatusLbl.Text = "Pos Saved"
+end)
+
+AddBtn(TabChaos, "العودة للموقع (Return)", Icons.Target, false, function()
+    ReturnPosAndCam(nil)
+    StatusLbl.Text = "Returned"
+end)
+
+AddBtn(TabChaos, "فحص Remotes", Icons.Target, false, function()
+    ScanServerObjects()
+end)
+
+AddBtn(TabChaos, "إيقاف كل شيء (Stop)", Icons.Fling, true, function()
+    local st = getgenv().OrgHubState
+    for k, val in pairs(st) do
+        if type(val) == "boolean" then st[k] = false end
+    end
+    st.Mode = "None"
+    Workspace.Gravity = 196.2
+    UpdateHighlight(false)
+    ZeroPhysics(LocalPlayer.Character)
+    local hum = GetHum(LocalPlayer.Character)
+    if hum then Camera.CameraSubject = hum end
+    StatusLbl.Text = "Stopped"
+end)
+
+local mouse = LocalPlayer:GetMouse()
+mouse.Button1Down:Connect(function()
+    if getgenv().OrgHubState.ClickTP and mouse.Hit then
+        local root = GetRoot(LocalPlayer.Character)
+        if root then
+            SavePos()
+            root.CFrame = CFrame.new(mouse.Hit.Position + Vector3.new(0, 3, 0))
+        end
+    end
+end)
+
+LocalPlayer.CharacterAdded:Connect(function(char)
+    task.wait(0.25)
+    local st = getgenv().OrgHubState
+    local hum = GetHum(char)
+    if hum then
+        hum.WalkSpeed = st.WalkSpeed
+        hum.UseJumpPower = true
+        hum.JumpPower = st.JumpPower
+    end
+    if st.AutoRecover and st.SavedCF then
+        ReturnPosAndCam(nil)
+    end
+    if st.HighlightTarget then
+        UpdateHighlight(true)
+    end
+end)
+
+-- حلقة الكرات (Ball Ring & Ball Storm + Reverse)
+task.spawn(function()
+    local angle = 0
+    while true do
+        local dt = RunService.Heartbeat:Wait()
+        local st = getgenv().OrgHubState
+        if st.BallRing or st.BallStorm then
+            local target = ResolveTarget()
+            local tRoot = target and GetRoot(target.Character)
+            local myRoot = GetRoot(LocalPlayer.Character)
+            if tRoot and myRoot then
+                local balls = GetBalls()
+                if #balls > 0 then
+                    local dir = st.RingReverse and -1 or 1
+                    angle += dt * st.BallSpeed * dir
+                    for i, ball in ipairs(balls) do
+                        if not (st.BallRing or st.BallStorm) then break end
+                        if ball and ball.Parent and not ball.Anchored then
+                            local theta = angle + ((math.pi * 2) / #balls) * i
+                            local r = st.BallStorm and (3 + math.random() * (st.BallRadius + 4)) or st.BallRadius
+                            local yOff = st.BallStorm and math.random(-2, 6) or (1.2 + math.sin(theta * 2) * 0.6)
+                            local pos = tRoot.Position + Vector3.new(math.cos(theta) * r, yOff, math.sin(theta) * r)
+                            if (myRoot.Position - ball.Position).Magnitude > 16 then
+                                myRoot.CFrame = ball.CFrame * CFrame.new(0, 2, 0)
+                            end
+                            ball.CFrame = CFrame.lookAt(pos, tRoot.Position)
+                            ball.AssemblyLinearVelocity = Vector3.new(-math.sin(theta), 0.2, math.cos(theta)) * (st.BallSpeed * 14 * dir)
+                            ball.AssemblyAngularVelocity = Vector3.new(30, 30, 30)
+                        end
+                    end
+                end
+            end
+        end
+    end
+end)
+
+local phase = 0
+local lagAcc = 0
+
+RunService.Stepped:Connect(function()
+    local st = getgenv().OrgHubState
+    local char = LocalPlayer.Character
+    if not char then return end
+    if st.Noclip or st.Fly then
+        for _, p in ipairs(char:GetDescendants()) do
+            if p:IsA("BasePart") then p.CanCollide = false end
+        end
+    end
+    if st.AntiSit then
+        local hum = GetHum(char)
+        if hum and hum.Sit then hum.Sit = false end
+    end
+end)
+
+RunService.Heartbeat:Connect(function(dt)
+    local st = getgenv().OrgHubState
+    local target = ResolveTarget()
+    StatusLbl.Text = (target and target.DisplayName or "No Target") .. " • " .. (st.BallRing and "Ring" or (st.Fly and "Fly" or st.Mode))
+
+    local char = LocalPlayer.Character
+    local myRoot = GetRoot(char)
+    local hum = GetHum(char)
+    if not (char and myRoot and hum) then return end
+
+    if st.AutoJump and hum.FloorMaterial ~= Enum.Material.Air then
+        hum.Jump = true
+    end
+
+    if st.ViewTarget and target and target.Character then
+        local tHum = GetHum(target.Character)
+        if tHum then Camera.CameraSubject = tHum end
+    end
+
+    if st.Spin then
+        myRoot.CFrame = myRoot.CFrame * CFrame.Angles(0, math.rad(st.SpinSpeed * dt * 10), 0)
+    end
+
+    if st.Fly then
+        local moveDir = Vector3.zero
+        if UserInputService:IsKeyDown(Enum.KeyCode.W) then moveDir += Camera.CFrame.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.S) then moveDir -= Camera.CFrame.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.D) then moveDir += Camera.CFrame.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.A) then moveDir -= Camera.CFrame.RightVector end
+        if moveDir.Magnitude < 0.05 and hum.MoveDirection.Magnitude > 0.05 then
+            moveDir = Vector3.new(hum.MoveDirection.X, Camera.CFrame.LookVector.Y * 0.35, hum.MoveDirection.Z)
+        end
+        myRoot.AssemblyLinearVelocity = (moveDir.Magnitude > 0 and moveDir.Unit or Vector3.zero) * st.FlySpeed
+    end
+
+    if st.FakeLag then
+        lagAcc += dt
+        if lagAcc >= 0.3 then
+            lagAcc = 0
+            myRoot.Anchored = true
+            task.delay(0.07, function()
+                if myRoot and myRoot.Parent then myRoot.Anchored = false end
+            end)
+        end
+    end
+
+    if st.TouchFling or st.SuperFling then
+        local mult = st.SuperFling and 25000 or 9999
+        local yBoost = st.SuperFling and 12000 or 6000
+        local vel = myRoot.AssemblyLinearVelocity
+        myRoot.AssemblyLinearVelocity = vel * mult + Vector3.new(0, yBoost, 0)
+        RunService.RenderStepped:Wait()
+        if myRoot.Parent then myRoot.AssemblyLinearVelocity = vel end
+    end
+
+    if st.FlingNearby then
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr ~= LocalPlayer and plr.Character then
+                local pRoot = GetRoot(plr.Character)
+                if pRoot and (pRoot.Position - myRoot.Position).Magnitude <= st.NearbyRange then
+                    myRoot.CFrame = pRoot.CFrame
+                    myRoot.AssemblyLinearVelocity = Vector3.new(9e6, 9e6, 9e6)
+                    task.wait(0.03)
+                end
+            end
+        end
+    end
+
+    local tRoot = target and GetRoot(target.Character)
+    local tHead = target and target.Character and target.Character:FindFirstChild("Head")
+
+    if (st.Orbit or st.FastOrbit) and tRoot then
+        local spd = st.FastOrbit and (st.OrbitSpeed * 2.5) or st.OrbitSpeed
+        phase += dt * spd
+        local pos = tRoot.Position + Vector3.new(math.cos(phase) * st.OrbitRadius, 0.6, math.sin(phase) * st.OrbitRadius)
+        myRoot.CFrame = CFrame.lookAt(pos, tRoot.Position)
+        myRoot.AssemblyLinearVelocity = Vector3.zero
+    elseif st.Strafe and tRoot then
+        phase += dt * 10
+        local xOff = math.sin(phase) * 6
+        myRoot.CFrame = tRoot.CFrame * CFrame.new(xOff, 0, -4)
+        myRoot.AssemblyLinearVelocity = Vector3.zero
+    elseif st.Mode == "Bang" and tRoot then
+        phase += dt * 15
+        myRoot.CFrame = tRoot.CFrame * CFrame.new(0, 0, 1 + math.abs(math.sin(phase)) * 2.5)
+    elseif st.Mode == "FaceBang" and tHead then
+        phase += dt * 15
+        myRoot.CFrame = (tHead.CFrame * CFrame.new(0, 0, -1 - math.abs(math.sin(phase)) * 2.5)) * CFrame.Angles(0, math.pi, 0)
+    elseif st.Mode == "InverseBang" and tRoot then
+        phase += dt * 14
+        myRoot.CFrame = tRoot.CFrame * CFrame.new(0, 0, -1 - math.abs(math.sin(phase)) * 3) * CFrame.Angles(-1.4, 0, 0)
+    elseif st.Mode == "Suck" and tRoot then
+        phase += dt * 14
+        myRoot.CFrame = (tRoot.CFrame * CFrame.new(0, -1.8, 1 + math.abs(math.sin(phase)) * 2.5)) * CFrame.Angles(0, math.pi, 0)
+    elseif st.Mode == "HeadSit" and tHead then
+        hum.Sit = true
+        myRoot.CFrame = tHead.CFrame * CFrame.new(0, 1.15, 0.2)
+        myRoot.AssemblyLinearVelocity = Vector3.zero
+    elseif st.Mode == "FaceSit" and tHead then
+        hum.Sit = true
+        myRoot.CFrame = (tHead.CFrame * CFrame.new(0, 0, -1.05)) * CFrame.Angles(0, math.pi, 0)
+        myRoot.AssemblyLinearVelocity = Vector3.zero
+    elseif st.Mode == "FollowBack" and tRoot then
+        myRoot.CFrame = tRoot.CFrame * CFrame.new(0, 0, 3)
+    elseif st.Mode == "FollowFront" and tRoot then
+        myRoot.CFrame = tRoot.CFrame * CFrame.new(0, 0, -3)
+    elseif st.Mode == "FollowAbove" and tRoot then
+        myRoot.CFrame = tRoot.CFrame * CFrame.new(0, 5.5, 0)
+    end
+end)
