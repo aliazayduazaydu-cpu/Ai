@@ -1,0 +1,1886 @@
+-- ==========================================
+-- Mohammed V.2 | Roblox x Minecraft Compact Hub
+-- ==========================================
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local VirtualUser = game:GetService("VirtualUser")
+local HttpService = game:GetService("HttpService")
+local Lighting = game:GetService("Lighting")
+local TeleportService = game:GetService("TeleportService")
+local StarterGui = game:GetService("StarterGui")
+local CoreGui = game:GetService("CoreGui")
+
+local player = Players.LocalPlayer
+local camera = workspace.CurrentCamera
+
+local SYNC_ENDPOINT_URL = ""
+local SYNC_INTERVAL = 8
+
+pcall(function()
+	if CoreGui:FindFirstChild("MohammedV2Gui") then
+		CoreGui.MohammedV2Gui:Destroy()
+	elseif player:FindFirstChild("PlayerGui") and player.PlayerGui:FindFirstChild("MohammedV2Gui") then
+		player.PlayerGui.MohammedV2Gui:Destroy()
+	end
+end)
+
+local function getParentGui()
+	local ok = pcall(function()
+		local f = Instance.new("Folder")
+		f.Parent = CoreGui
+		f:Destroy()
+	end)
+	return ok and CoreGui or player:WaitForChild("PlayerGui")
+end
+
+-- مكتبة أيقونات مدمجة من ملف Icons.txt
+local Icons = {
+	home = "rbxassetid://10723407389",
+	sword = "rbxassetid://10734975486",
+	swords = "rbxassetid://10734975692",
+	shield = "rbxassetid://10734951847",
+	shieldcheck = "rbxassetid://10734951367",
+	user = "rbxassetid://10747373176",
+	users = "rbxassetid://10747373426",
+	trophy = "rbxassetid://10747363809",
+	crown = "rbxassetid://10709818626",
+	flame = "rbxassetid://10723376114",
+	zap = "rbxassetid://10723345749",
+	eye = "rbxassetid://10723346959",
+	navigation = "rbxassetid://10734906744",
+	rocket = "rbxassetid://10734934585",
+	sparkles = "rbxassetid://10734966248",
+	wrench = "rbxassetid://10747383470",
+	settings = "rbxassetid://10734950309",
+	refreshcw = "rbxassetid://10734933222",
+	send = "rbxassetid://10734943902",
+	search = "rbxassetid://10734943674",
+	target = "rbxassetid://10734977012",
+	skull = "rbxassetid://10734962068",
+	ghost = "rbxassetid://10723396107",
+	bomb = "rbxassetid://10709781460",
+	sun = "rbxassetid://10734974297",
+	moon = "rbxassetid://10734897102",
+	wifi = "rbxassetid://10747382504",
+	globe = "rbxassetid://10723404337",
+	play = "rbxassetid://10734923549",
+	compass = "rbxassetid://10709811445",
+	hammer = "rbxassetid://10723405360",
+	axe = "rbxassetid://10709769508",
+	gem = "rbxassetid://10723396000",
+	coins = "rbxassetid://10709811110",
+	clock = "rbxassetid://10709805144",
+	crosshair = "rbxassetid://10709818534",
+	box = "rbxassetid://10709782497",
+	layers = "rbxassetid://10723424505",
+	cpu = "rbxassetid://10709813383",
+	activity = "rbxassetid://10709752035",
+	lock = "rbxassetid://10723434711",
+	unlock = "rbxassetid://10747366027",
+	rotatecw = "rbxassetid://10734940654",
+	check = "rbxassetid://10709790644",
+	terminal = "rbxassetid://10734982144",
+	gamepad = "rbxassetid://10723395457",
+	music = "rbxassetid://10734905958",
+	camera = "rbxassetid://10709789686",
+	chevronright = "rbxassetid://10709791437",
+}
+
+local Theme = {
+	BgMain = Color3.fromRGB(16, 17, 22),
+	BgCard = Color3.fromRGB(24, 26, 34),
+	BgInput = Color3.fromRGB(12, 13, 18),
+	McGrass = Color3.fromRGB(67, 138, 56),
+	McDirt = Color3.fromRGB(112, 76, 48),
+	McDiamond = Color3.fromRGB(66, 196, 214),
+	McGold = Color3.fromRGB(224, 176, 48),
+	McAmethyst = Color3.fromRGB(138, 79, 204),
+	McCrimson = Color3.fromRGB(196, 58, 72),
+	McSlate = Color3.fromRGB(48, 54, 70),
+	TextMain = Color3.fromRGB(245, 247, 255),
+	TextSub = Color3.fromRGB(170, 178, 200),
+}
+
+local state = {
+	selectedTarget = nil,
+	targetName = nil,
+	mode = "None", -- None, FlingTarget, BackBang, Above, Attach, FrontBang, InverseBang, FaceBang, Suck, HeadSit, FaceSit, Stand1, Stand2, Stand3, Spectate
+	antiSit = false,
+	antiVoid = false,
+	antiDeath = false,
+	antiFreeze = false,
+	antiBang = false,
+	antiAfk = false,
+	antiFling = false,
+	antiRagdoll = false,
+	antiKnockback = false,
+	antiDrown = false,
+	antiBlind = false,
+	flyEnabled = false,
+	noclipEnabled = false,
+	infiniteJump = false,
+	spinEnabled = false,
+	spinSpeed = 60,
+	fakeLagEnabled = false,
+	touchFlingEnabled = false,
+	flingAuraEnabled = false,
+	flySpeed = 70,
+	walkSpeed = 16,
+	jumpPower = 50,
+	fovEnabled = false,
+	fovValue = 85,
+	fullBright = false,
+	noFog = false,
+	nightMode = false,
+	espEnabled = false,
+	tracersEnabled = false,
+	hitboxesEnabled = false,
+	autoSprint = false,
+	clickTpEnabled = false,
+	savedCheckpoint = nil,
+	flingPhase = 0,
+	frontBangAngle = 0,
+	bangPhase = 0,
+	lastSafeCFrame = nil,
+	notes = {},
+	points = 100,
+	rank = "عضو",
+	ownedSamlaawi = false,
+	elapsedSeconds = 0,
+	fiveHoursGoal = 5 * 3600,
+	challenge1Done = false,
+	playersLeftUnderTrollCount = 0,
+	challenge2Done = false,
+	usedTrollModes = {},
+	challenge3Done = false,
+}
+
+local requiredTrollModes = {
+	"FlingTarget", "BackBang", "Above", "Attach",
+	"FrontBang", "Spectate", "Teleport"
+}
+
+-- حفظ واسترجاع البيانات
+local SAVE_FILE_NAME = "MohammedV2_Save_" .. tostring(player.UserId) .. ".json"
+local fallbackMemoryStore = _G.MohammedV2SaveData or {}
+_G.MohammedV2SaveData = fallbackMemoryStore
+
+local function buildSavePayload()
+	return {
+		points = state.points,
+		rank = state.rank,
+		ownedSamlaawi = state.ownedSamlaawi,
+		elapsedSeconds = state.elapsedSeconds,
+		challenge1Done = state.challenge1Done,
+		playersLeftUnderTrollCount = state.playersLeftUnderTrollCount,
+		challenge2Done = state.challenge2Done,
+		usedTrollModes = state.usedTrollModes,
+		challenge3Done = state.challenge3Done,
+	}
+end
+
+local function applyLoadedPayload(data)
+	if type(data) ~= "table" then return end
+	if type(data.points) == "number" and data.points >= 100 then state.points = math.floor(data.points) end
+	if type(data.ownedSamlaawi) == "boolean" then state.ownedSamlaawi = data.ownedSamlaawi end
+	state.rank = (data.rank == "صملاوي" and state.ownedSamlaawi) and "صملاوي" or "عضو"
+	if type(data.elapsedSeconds) == "number" then state.elapsedSeconds = math.max(0, data.elapsedSeconds) end
+	if type(data.challenge1Done) == "boolean" then state.challenge1Done = data.challenge1Done end
+	if type(data.playersLeftUnderTrollCount) == "number" then state.playersLeftUnderTrollCount = math.max(0, math.floor(data.playersLeftUnderTrollCount)) end
+	if type(data.challenge2Done) == "boolean" then state.challenge2Done = data.challenge2Done end
+	if type(data.usedTrollModes) == "table" then state.usedTrollModes = data.usedTrollModes end
+	if type(data.challenge3Done) == "boolean" then state.challenge3Done = data.challenge3Done end
+end
+
+local function saveProgress()
+	local payload = buildSavePayload()
+	fallbackMemoryStore[tostring(player.UserId)] = payload
+	_G.MohammedV2SaveData = fallbackMemoryStore
+	pcall(function()
+		if typeof(writefile) == "function" then
+			writefile(SAVE_FILE_NAME, HttpService:JSONEncode(payload))
+		end
+	end)
+end
+
+local function loadProgress()
+	local loaded = false
+	pcall(function()
+		if typeof(isfile) == "function" and typeof(readfile) == "function" and isfile(SAVE_FILE_NAME) then
+			local raw = readfile(SAVE_FILE_NAME)
+			if raw and raw ~= "" then
+				local decoded = HttpService:JSONDecode(raw)
+				if type(decoded) == "table" then
+					applyLoadedPayload(decoded)
+					loaded = true
+				end
+			end
+		end
+	end)
+	if not loaded and fallbackMemoryStore[tostring(player.UserId)] then
+		applyLoadedPayload(fallbackMemoryStore[tostring(player.UserId)])
+	end
+end
+
+loadProgress()
+state.points = math.max(state.points, 100)
+saveProgress()
+
+-- مزامنة الرتب
+local sharedRankRegistry = _G.MohammedV2RankRegistry or {}
+_G.MohammedV2RankRegistry = sharedRankRegistry
+local remoteScriptUsers = {}
+local syncStatusText = "مزامنة: محلية نشطة"
+local syncStatusLabel
+
+local function sanitizeRank(r)
+	return (r == "صملاوي") and "صملاوي" or "عضو"
+end
+
+local function getKnownScriptUserEntry(plr)
+	local uid = tostring(plr.UserId)
+	local localEntry = sharedRankRegistry[uid]
+	local netEntry = remoteScriptUsers[uid]
+	if localEntry and localEntry.usingScript then
+		if netEntry and netEntry.usingScript then
+			return {
+				usingScript = true,
+				rank = (netEntry.updatedAt or 0) >= (localEntry.updatedAt or 0) and sanitizeRank(netEntry.rank) or sanitizeRank(localEntry.rank),
+			}
+		end
+		return { usingScript = true, rank = sanitizeRank(localEntry.rank) }
+	end
+	if netEntry and netEntry.usingScript then
+		return { usingScript = true, rank = sanitizeRank(netEntry.rank) }
+	end
+	return nil
+end
+
+local function countActiveScriptUsersInServer()
+	local count = 0
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if getKnownScriptUserEntry(plr) then count += 1 end
+	end
+	return count
+end
+
+local function updateAllScriptUserTags()
+	for _, plr in ipairs(Players:GetPlayers()) do
+		local char = plr.Character
+		local head = char and char:FindFirstChild("Head")
+		local entry = getKnownScriptUserEntry(plr)
+		if head then
+			local existing = head:FindFirstChild("MohammedMemberTag")
+			if entry and entry.usingScript then
+				if not existing then
+					local bbg = Instance.new("BillboardGui")
+					bbg.Name = "MohammedMemberTag"
+					bbg.Size = UDim2.new(0, 110, 0, 26)
+					bbg.StudsOffset = Vector3.new(0, 2.3, 0)
+					bbg.AlwaysOnTop = true
+					bbg.ResetOnSpawn = false
+					bbg.Adornee = head
+					bbg.Parent = head
+
+					local tagLbl = Instance.new("TextLabel")
+					tagLbl.Name = "TagText"
+					tagLbl.Size = UDim2.new(1, 0, 1, 0)
+					tagLbl.BackgroundColor3 = entry.rank == "صملاوي" and Theme.McGold or Theme.McGrass
+					tagLbl.BackgroundTransparency = 0.1
+					tagLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+					tagLbl.TextScaled = true
+					tagLbl.Font = Enum.Font.GothamBold
+					tagLbl.Text = "⛏ " .. entry.rank
+					tagLbl.Parent = bbg
+
+					local corner = Instance.new("UICorner")
+					corner.CornerRadius = UDim.new(0, 8)
+					corner.Parent = tagLbl
+
+					local stroke = Instance.new("UIStroke")
+					stroke.Color = Color3.fromRGB(255, 255, 255)
+					stroke.Thickness = 1
+					stroke.Parent = tagLbl
+				else
+					local lbl = existing:FindFirstChild("TagText")
+					if lbl then
+						lbl.Text = "⛏ " .. entry.rank
+						lbl.BackgroundColor3 = entry.rank == "صملاوي" and Theme.McGold or Theme.McGrass
+					end
+				end
+			elseif existing then
+				existing:Destroy()
+			end
+		end
+	end
+end
+
+local function refreshSyncStatusUI()
+	if syncStatusLabel then
+		syncStatusLabel.Text = syncStatusText .. " | بالسيرفر: " .. tostring(countActiveScriptUsersInServer())
+	end
+end
+
+local function publishSelfRankPresence()
+	local uid = tostring(player.UserId)
+	local nowTs = os.time()
+	local entry = {
+		usingScript = true,
+		userId = player.UserId,
+		name = player.Name,
+		rank = sanitizeRank(state.rank),
+		updatedAt = nowTs,
+	}
+	sharedRankRegistry[uid] = entry
+	_G.MohammedV2RankRegistry = sharedRankRegistry
+	remoteScriptUsers[uid] = entry
+end
+
+local function getHttpRequester()
+	if typeof(http_request) == "function" then return http_request end
+	if typeof(request) == "function" then return request end
+	if typeof(syn) == "table" and typeof(syn.request) == "function" then return syn.request end
+	if typeof(http) == "table" and typeof(http.request) == "function" then return http.request end
+	return nil
+end
+
+local function syncScriptUsersWithNetwork()
+	publishSelfRankPresence()
+	if SYNC_ENDPOINT_URL == "" or SYNC_ENDPOINT_URL == nil then
+		syncStatusText = "مزامنة: تلقائية مشركة"
+		updateAllScriptUserTags()
+		refreshSyncStatusUI()
+		return
+	end
+	local requester = getHttpRequester()
+	task.spawn(function()
+		local ok, responseBody = false, nil
+		if requester then
+			local resOk, res = pcall(function()
+				return requester({
+					Url = SYNC_ENDPOINT_URL,
+					Method = "POST",
+					Headers = { ["Content-Type"] = "application/json" },
+					Body = HttpService:JSONEncode({
+						userId = player.UserId,
+						username = player.Name,
+						rank = sanitizeRank(state.rank),
+						usingScript = true,
+						jobId = game.JobId,
+						placeId = game.PlaceId,
+					}),
+				})
+			end)
+			if resOk and type(res) == "table" and type(res.Body) == "string" and res.Body ~= "" then
+				ok, responseBody = true, res.Body
+			end
+		end
+		if not ok then
+			local getOk, rawGet = pcall(function() return game:HttpGet(SYNC_ENDPOINT_URL) end)
+			if getOk and type(rawGet) == "string" and rawGet ~= "" then
+				ok, responseBody = true, rawGet
+			end
+		end
+		if ok and responseBody then
+			local decOk, decoded = pcall(function() return HttpService:JSONDecode(responseBody) end)
+			if decOk and type(decoded) == "table" then
+				local list = decoded.users or decoded
+				if type(list) == "table" then
+					for key, entry in pairs(list) do
+						if type(entry) == "table" and entry.usingScript == true then
+							local idKey = tostring(entry.userId or key)
+							remoteScriptUsers[idKey] = {
+								usingScript = true,
+								rank = sanitizeRank(entry.rank),
+								updatedAt = tonumber(entry.updatedAt) or os.time(),
+							}
+						end
+					end
+				end
+				syncStatusText = "مزامنة: متصل"
+			end
+		else
+			syncStatusText = "مزامنة: احتياطي"
+		end
+		updateAllScriptUserTags()
+		refreshSyncStatusUI()
+	end)
+end
+
+-- أدوات مساعدة للواجهة والدوال
+local flyBV, flyBG
+local savedCanCollide = {}
+local espFolder = Instance.new("Folder")
+espFolder.Name = "MohammedV2_ESP"
+espFolder.Parent = getParentGui()
+
+local function styleCorner(obj, radius)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, radius or 9)
+	c.Parent = obj
+	return c
+end
+
+local function styleStroke(obj, color, thickness)
+	local s = Instance.new("UIStroke")
+	s.Color = color or Color3.fromRGB(90, 96, 118)
+	s.Thickness = thickness or 1.2
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Parent = obj
+	return s
+end
+
+local function addIcon(parent, iconId, sizePx, xOffset)
+	local img = Instance.new("ImageLabel")
+	img.Size = UDim2.new(0, sizePx or 16, 0, sizePx or 16)
+	img.Position = UDim2.new(0, xOffset or 8, 0.5, -(sizePx or 16) / 2)
+	img.BackgroundTransparency = 1
+	img.Image = iconId or Icons.sparkles
+	img.ImageColor3 = Color3.fromRGB(255, 255, 255)
+	img.ZIndex = (parent.ZIndex or 90) + 1
+	img.Parent = parent
+	return img
+end
+
+local function notify(title, text, iconKey)
+	pcall(function()
+		StarterGui:SetCore("SendNotification", {
+			Title = title,
+			Text = text,
+			Icon = Icons[iconKey] or Icons.sparkles,
+			Duration = 3,
+		})
+	end)
+end
+
+-- ==========================================
+-- الواجهة المصغّرة العصرية (روبلوكسي × ماين كرافت)
+-- ==========================================
+local gui = Instance.new("ScreenGui")
+gui.Name = "MohammedV2Gui"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.DisplayOrder = 999
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = getParentGui()
+
+local mainFrame = Instance.new("Frame")
+mainFrame.Name = "MainMenu"
+mainFrame.Size = UDim2.new(0, 395, 0, 275)
+mainFrame.Position = UDim2.new(0.5, -197.5, 0.5, -137.5)
+mainFrame.BackgroundColor3 = Theme.BgMain
+mainFrame.BorderSizePixel = 0
+mainFrame.Visible = false
+mainFrame.ZIndex = 90
+mainFrame.Parent = gui
+styleCorner(mainFrame, 14)
+styleStroke(mainFrame, Theme.McDiamond, 1.6)
+
+-- شريط علوي ماين كرافتي/روبلوكسي مدمج
+local topHeader = Instance.new("Frame")
+topHeader.Size = UDim2.new(1, -12, 0, 28)
+topHeader.Position = UDim2.new(0, 6, 0, 6)
+topHeader.BackgroundColor3 = Theme.McGrass
+topHeader.BorderSizePixel = 0
+topHeader.ZIndex = 91
+topHeader.Parent = mainFrame
+styleCorner(topHeader, 10)
+styleStroke(topHeader, Theme.McDirt, 1.4)
+
+addIcon(topHeader, Icons.hammer, 16, 8)
+
+local titleBar = Instance.new("TextLabel")
+titleBar.Size = UDim2.new(1, -66, 1, 0)
+titleBar.Position = UDim2.new(0, 28, 0, 0)
+titleBar.BackgroundTransparency = 1
+titleBar.TextColor3 = Color3.fromRGB(255, 255, 255)
+titleBar.TextXAlignment = Enum.TextXAlignment.Left
+titleBar.TextScaled = true
+titleBar.Font = Enum.Font.GothamBold
+titleBar.Text = "MOHAMMED V.2 | MC × ROBLOX"
+titleBar.ZIndex = 92
+titleBar.Parent = topHeader
+
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size = UDim2.new(0, 22, 0, 22)
+closeBtn.Position = UDim2.new(1, -25, 0.5, -11)
+closeBtn.BackgroundColor3 = Theme.McCrimson
+closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+closeBtn.TextScaled = true
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.Text = "×"
+closeBtn.ZIndex = 93
+closeBtn.Parent = topHeader
+styleCorner(closeBtn, 7)
+styleStroke(closeBtn, Color3.fromRGB(255, 210, 215), 1)
+
+-- زر عائم صغير جداً قابل للسحب
+local miniBox = Instance.new("TextButton")
+miniBox.Name = "MiniToggleBox"
+miniBox.Size = UDim2.new(0, 44, 0, 44)
+miniBox.Position = UDim2.new(0, 14, 0.42, 0)
+miniBox.BackgroundColor3 = Theme.McGrass
+miniBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+miniBox.TextScaled = true
+miniBox.Font = Enum.Font.GothamBold
+miniBox.Text = "⛏\nV2"
+miniBox.AutoButtonColor = true
+miniBox.ZIndex = 200
+miniBox.Parent = gui
+styleCorner(miniBox, 12)
+styleStroke(miniBox, Theme.McDiamond, 1.5)
+
+local lastToggleClock = 0
+local function toggleMainMenu()
+	local now = os.clock()
+	if now - lastToggleClock < 0.15 then return end
+	lastToggleClock = now
+	mainFrame.Visible = not mainFrame.Visible
+end
+
+closeBtn.MouseButton1Click:Connect(function()
+	mainFrame.Visible = false
+end)
+
+local function enableSmoothDrag(targetObj, onClickCallback)
+	local activeInput, dragStart, startPos = nil, nil, nil
+	local movedEnough = false
+	targetObj.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			if activeInput == nil then
+				activeInput = input
+				dragStart = input.Position
+				startPos = targetObj.Position
+				movedEnough = false
+			end
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(input)
+		if activeInput and input == activeInput then
+			if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+				local delta = input.Position - dragStart
+				if delta.Magnitude > 6 then movedEnough = true end
+				if movedEnough then
+					targetObj.Position = UDim2.new(
+						startPos.X.Scale, startPos.X.Offset + delta.X,
+						startPos.Y.Scale, startPos.Y.Offset + delta.Y
+					)
+				end
+			end
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(input)
+		if activeInput and input == activeInput then
+			local wasClick = not movedEnough
+			activeInput = nil
+			dragStart = nil
+			startPos = nil
+			if wasClick and onClickCallback then onClickCallback() end
+		end
+	end)
+end
+
+enableSmoothDrag(miniBox, toggleMainMenu)
+enableSmoothDrag(mainFrame, nil)
+
+-- شريط التبويبات (5 أقسام مدمجة بألوان وأيقونات)
+local tabBar = Instance.new("Frame")
+tabBar.Size = UDim2.new(1, -12, 0, 26)
+tabBar.Position = UDim2.new(0, 6, 0, 38)
+tabBar.BackgroundTransparency = 1
+tabBar.ZIndex = 91
+tabBar.Parent = mainFrame
+
+local function makeTabButton(text, iconKey, accentColor, xScale, wScale)
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.new(wScale, -2, 1, 0)
+	b.Position = UDim2.new(xScale, 1, 0, 0)
+	b.BackgroundColor3 = Theme.BgCard
+	b.TextColor3 = Theme.TextMain
+	b.TextScaled = true
+	b.Font = Enum.Font.GothamBold
+	b.Text = "  " .. text
+	b.ZIndex = 92
+	b.Parent = tabBar
+	b:SetAttribute("AccentColor", accentColor)
+	styleCorner(b, 8)
+	styleStroke(b, accentColor, 1)
+	addIcon(b, Icons[iconKey], 12, 4)
+	return b
+end
+
+local tabHome = makeTabButton("الرئيسية", "home", Theme.McDiamond, 0, 0.20)
+local tabTroll = makeTabButton("التخريب", "sword", Theme.McCrimson, 0.20, 0.20)
+local tabAnti = makeTabButton("المضادات", "shield", Theme.McGrass, 0.40, 0.20)
+local tabChar = makeTabButton("الشخصية", "rocket", Theme.McAmethyst, 0.60, 0.20)
+local tabExtra = makeTabButton("المزيد 50", "sparkles", Theme.McGold, 0.80, 0.20)
+
+local contentHolder = Instance.new("Frame")
+contentHolder.Size = UDim2.new(1, -12, 1, -74)
+contentHolder.Position = UDim2.new(0, 6, 0, 68)
+contentHolder.BackgroundColor3 = Theme.BgCard
+contentHolder.ZIndex = 91
+contentHolder.Parent = mainFrame
+styleCorner(contentHolder, 11)
+styleStroke(contentHolder, Theme.McSlate, 1.2)
+
+local function makePage(canvasHeight, visible)
+	local sf = Instance.new("ScrollingFrame")
+	sf.Size = UDim2.new(1, 0, 1, 0)
+	sf.CanvasSize = UDim2.new(0, 0, 0, canvasHeight)
+	sf.ScrollBarThickness = 3
+	sf.ScrollBarImageColor3 = Theme.McDiamond
+	sf.BackgroundTransparency = 1
+	sf.Visible = visible or false
+	sf.ZIndex = 92
+	sf.Parent = contentHolder
+	return sf
+end
+
+local pageHome = makePage(360, true)
+local pageTroll = makePage(590, false)
+local pageAnti = makePage(480, false)
+local pageChar = makePage(560, false)
+local pageExtra = makePage(760, false)
+
+local allPages = { pageHome, pageTroll, pageAnti, pageChar, pageExtra }
+local allTabs = { tabHome, tabTroll, tabAnti, tabChar, tabExtra }
+
+local function switchPage(targetPage, activeTab)
+	for _, p in ipairs(allPages) do p.Visible = (p == targetPage) end
+	for _, btn in ipairs(allTabs) do
+		local acc = btn:GetAttribute("AccentColor") or Theme.McDiamond
+		btn.BackgroundColor3 = (btn == activeTab) and acc or Theme.BgCard
+	end
+end
+
+switchPage(pageHome, tabHome)
+tabHome.MouseButton1Click:Connect(function() switchPage(pageHome, tabHome) end)
+tabTroll.MouseButton1Click:Connect(function() switchPage(pageTroll, tabTroll) end)
+tabAnti.MouseButton1Click:Connect(function() switchPage(pageAnti, tabAnti) end)
+tabChar.MouseButton1Click:Connect(function() switchPage(pageChar, tabChar) end)
+tabExtra.MouseButton1Click:Connect(function() switchPage(pageExtra, tabExtra) end)
+
+-- أدوات بناء العناصر داخل الصفحات
+local function makeActionButton(parent, label, yPos, iconKey, color, height, onClick)
+	local h = height or 28
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.new(1, -16, 0, h)
+	b.Position = UDim2.new(0, 8, 0, yPos)
+	b.BackgroundColor3 = color or Theme.McSlate
+	b.TextColor3 = Color3.fromRGB(255, 255, 255)
+	b.TextScaled = true
+	b.Font = Enum.Font.GothamBold
+	b.Text = "   " .. label
+	b.ZIndex = 93
+	b.Parent = parent
+	styleCorner(b, 8)
+	styleStroke(b, Color3.fromRGB(255, 255, 255), 0.7)
+	addIcon(b, Icons[iconKey] or Icons.sparkles, math.min(16, h - 10), 7)
+	if onClick then b.MouseButton1Click:Connect(onClick) end
+	return b
+end
+
+local function makeSectionHeader(parent, title, yPos, iconKey, color)
+	local bar = Instance.new("Frame")
+	bar.Size = UDim2.new(1, -16, 0, 22)
+	bar.Position = UDim2.new(0, 8, 0, yPos)
+	bar.BackgroundColor3 = color or Theme.McDirt
+	bar.ZIndex = 93
+	bar.Parent = parent
+	styleCorner(bar, 7)
+	addIcon(bar, Icons[iconKey] or Icons.box, 13, 6)
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(1, -26, 1, 0)
+	lbl.Position = UDim2.new(0, 24, 0, 0)
+	lbl.BackgroundTransparency = 1
+	lbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.TextScaled = true
+	lbl.Font = Enum.Font.GothamBold
+	lbl.Text = title
+	lbl.ZIndex = 94
+	lbl.Parent = bar
+	return bar
+end
+
+-- ==========================================
+-- 1) الصفحة الرئيسية + الملاحظات + التحديات
+-- ==========================================
+local devCard = Instance.new("Frame")
+devCard.Size = UDim2.new(1, -16, 0, 34)
+devCard.Position = UDim2.new(0, 8, 0, 8)
+devCard.BackgroundColor3 = Theme.BgInput
+devCard.ZIndex = 93
+devCard.Parent = pageHome
+styleCorner(devCard, 9)
+styleStroke(devCard, Theme.McDiamond, 1)
+addIcon(devCard, Icons.crown, 16, 8)
+
+local devInfoLabel = Instance.new("TextLabel")
+devInfoLabel.Size = UDim2.new(1, -32, 1, -4)
+devInfoLabel.Position = UDim2.new(0, 28, 0, 2)
+devInfoLabel.BackgroundTransparency = 1
+devInfoLabel.TextColor3 = Theme.TextMain
+devInfoLabel.TextScaled = true
+devInfoLabel.Font = Enum.Font.GothamBold
+devInfoLabel.Text = "المطور محمد | التيك: m1574256"
+devInfoLabel.ZIndex = 94
+devInfoLabel.Parent = devCard
+
+local userCard = Instance.new("Frame")
+userCard.Size = UDim2.new(1, -16, 0, 56)
+userCard.Position = UDim2.new(0, 8, 0, 48)
+userCard.BackgroundColor3 = Theme.BgInput
+userCard.ZIndex = 93
+userCard.Parent = pageHome
+styleCorner(userCard, 9)
+styleStroke(userCard, Theme.McGrass, 1)
+
+local avatarImg = Instance.new("ImageLabel")
+avatarImg.Size = UDim2.new(0, 44, 0, 44)
+avatarImg.Position = UDim2.new(0, 6, 0.5, -22)
+avatarImg.BackgroundColor3 = Theme.McSlate
+avatarImg.Image = ""
+avatarImg.ZIndex = 94
+avatarImg.Parent = userCard
+styleCorner(avatarImg, 9)
+styleStroke(avatarImg, Theme.McGold, 1.2)
+
+task.spawn(function()
+	local ok, content = pcall(function()
+		return Players:GetUserThumbnailAsync(player.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150)
+	end)
+	if ok and content and avatarImg then avatarImg.Image = content end
+end)
+
+local activeUserName = Instance.new("TextLabel")
+activeUserName.Size = UDim2.new(1, -58, 1, -6)
+activeUserName.Position = UDim2.new(0, 54, 0, 3)
+activeUserName.BackgroundTransparency = 1
+activeUserName.TextXAlignment = Enum.TextXAlignment.Left
+activeUserName.TextColor3 = Theme.TextMain
+activeUserName.TextScaled = true
+activeUserName.Font = Enum.Font.GothamBold
+activeUserName.Text = player.DisplayName .. " (@" .. player.Name .. ")\nرتبتك: " .. state.rank .. " | نقاطك: " .. tostring(state.points)
+activeUserName.ZIndex = 94
+activeUserName.Parent = userCard
+
+local notesCard = Instance.new("Frame")
+notesCard.Size = UDim2.new(1, -16, 0, 118)
+notesCard.Position = UDim2.new(0, 8, 0, 110)
+notesCard.BackgroundColor3 = Theme.BgInput
+notesCard.ZIndex = 93
+notesCard.Parent = pageHome
+styleCorner(notesCard, 9)
+styleStroke(notesCard, Theme.McAmethyst, 1)
+
+local notesHeader = Instance.new("TextLabel")
+notesHeader.Size = UDim2.new(1, -12, 0, 20)
+notesHeader.Position = UDim2.new(0, 6, 0, 4)
+notesHeader.BackgroundTransparency = 1
+notesHeader.TextColor3 = Theme.TextMain
+notesHeader.TextScaled = true
+notesHeader.Font = Enum.Font.GothamBold
+notesHeader.Text = "📝 دفتر ملاحظاتك (0)"
+notesHeader.ZIndex = 94
+notesHeader.Parent = notesCard
+
+local noteInput = Instance.new("TextBox")
+noteInput.Size = UDim2.new(1, -12, 0, 40)
+noteInput.Position = UDim2.new(0, 6, 0, 26)
+noteInput.BackgroundColor3 = Theme.BgMain
+noteInput.TextColor3 = Theme.TextMain
+noteInput.PlaceholderText = "اكتب ملاحظتك هنا..."
+noteInput.PlaceholderColor3 = Theme.TextSub
+noteInput.TextScaled = true
+noteInput.MultiLine = true
+noteInput.ClearTextOnFocus = false
+noteInput.Font = Enum.Font.Gotham
+noteInput.Text = ""
+noteInput.ZIndex = 94
+noteInput.Parent = notesCard
+styleCorner(noteInput, 7)
+styleStroke(noteInput, Theme.McSlate, 1)
+
+local sendNoteBtn = Instance.new("TextButton")
+sendNoteBtn.Size = UDim2.new(1, -12, 0, 24)
+sendNoteBtn.Position = UDim2.new(0, 6, 0, 70)
+sendNoteBtn.BackgroundColor3 = Theme.McAmethyst
+sendNoteBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+sendNoteBtn.TextScaled = true
+sendNoteBtn.Font = Enum.Font.GothamBold
+sendNoteBtn.Text = "إرسال الملاحظة"
+sendNoteBtn.ZIndex = 94
+sendNoteBtn.Parent = notesCard
+styleCorner(sendNoteBtn, 7)
+
+local noteStatusLabel = Instance.new("TextLabel")
+noteStatusLabel.Size = UDim2.new(1, -12, 0, 16)
+noteStatusLabel.Position = UDim2.new(0, 6, 0, 96)
+noteStatusLabel.BackgroundTransparency = 1
+noteStatusLabel.TextColor3 = Theme.TextSub
+noteStatusLabel.TextScaled = true
+noteStatusLabel.Font = Enum.Font.GothamSemibold
+noteStatusLabel.Text = "جاهز لحفظ ملاحظاتك"
+noteStatusLabel.ZIndex = 94
+noteStatusLabel.Parent = notesCard
+
+sendNoteBtn.MouseButton1Click:Connect(function()
+	local cleaned = string.match(noteInput.Text or "", "^%s*(.-)%s*$")
+	if not cleaned or cleaned == "" then
+		noteStatusLabel.Text = "اكتب ملاحظة أولاً"
+		return
+	end
+	table.insert(state.notes, { author = player.Name, text = cleaned, time = os.date("%H:%M") })
+	notesHeader.Text = "📝 دفتر ملاحظاتك (" .. tostring(#state.notes) .. ")"
+	noteStatusLabel.Text = "تم الحفظ ✓"
+	noteInput.Text = ""
+end)
+
+-- بطاقة التحديات والرتب السريعة في الرئيسية
+local balanceLabel, rankLabel, chal1Label, chal2Label, chal3Label, buyRankBtn, refreshSyncBtn
+
+local function refreshChallengesUI()
+	activeUserName.Text = player.DisplayName .. " (@" .. player.Name .. ")\nرتبتك: " .. state.rank .. " | نقاطك: " .. tostring(state.points)
+	if balanceLabel then balanceLabel.Text = "💎 الرصيد: " .. tostring(state.points) .. " / 100" end
+	if rankLabel then rankLabel.Text = "👑 الرتبة: " .. state.rank end
+	if chal1Label then
+		local h = math.floor(state.elapsedSeconds / 3600)
+		local m = math.floor((state.elapsedSeconds % 3600) / 60)
+		local s = math.floor(state.elapsedSeconds % 60)
+		chal1Label.Text = string.format("⏱ تحدي 5 ساعات (+50): %02d:%02d:%02d%s", h, m, s, state.challenge1Done and " ✓" or "")
+	end
+	if chal2Label then
+		chal2Label.Text = "🚪 خروج 5 أهداف تحت التخريب (+30): " .. tostring(math.min(state.playersLeftUnderTrollCount, 5)) .. "/5" .. (state.challenge2Done and " ✓" or "")
+	end
+	if chal3Label then
+		local usedCount = 0
+		for _, k in ipairs(requiredTrollModes) do if state.usedTrollModes[k] then usedCount += 1 end end
+		chal3Label.Text = "⚔ تجربة جميع أنماط التخريب (+20): " .. tostring(usedCount) .. "/" .. tostring(#requiredTrollModes) .. (state.challenge3Done and " ✓" or "")
+	end
+	if buyRankBtn then
+		if state.ownedSamlaawi then
+			buyRankBtn.Text = (state.rank == "صملاوي") and "تبديل الرتبة إلى (عضو)" or "تفعيل رتبة (صملاوي)"
+		else
+			buyRankBtn.Text = "شراء رتبة (صملاوي) - 100 نقطة"
+		end
+	end
+	publishSelfRankPresence()
+	updateAllScriptUserTags()
+	refreshSyncStatusUI()
+end
+
+local function awardPoints(amount)
+	state.points += amount
+	saveProgress()
+	refreshChallengesUI()
+end
+
+local function markTrollModeUsed(modeKey)
+	if state.usedTrollModes[modeKey] then return end
+	state.usedTrollModes[modeKey] = true
+	if not state.challenge3Done then
+		local allUsed = true
+		for _, reqKey in ipairs(requiredTrollModes) do
+			if not state.usedTrollModes[reqKey] then allUsed = false break end
+		end
+		if allUsed then
+			state.challenge3Done = true
+			awardPoints(20)
+			return
+		end
+	end
+	saveProgress()
+	refreshChallengesUI()
+end
+
+makeSectionHeader(pageHome, "التحديات والرتب والمزامنة", 234, "trophy", Theme.McGold)
+balanceLabel = Instance.new("TextLabel")
+balanceLabel.Size = UDim2.new(1, -16, 0, 20)
+balanceLabel.Position = UDim2.new(0, 8, 0, 260)
+balanceLabel.BackgroundTransparency = 1
+balanceLabel.TextColor3 = Theme.McDiamond
+balanceLabel.TextScaled = true
+balanceLabel.Font = Enum.Font.GothamBold
+balanceLabel.ZIndex = 93
+balanceLabel.Parent = pageHome
+
+rankLabel = Instance.new("TextLabel")
+rankLabel.Size = UDim2.new(1, -16, 0, 20)
+rankLabel.Position = UDim2.new(0, 8, 0, 280)
+rankLabel.BackgroundTransparency = 1
+rankLabel.TextColor3 = Theme.McGold
+rankLabel.TextScaled = true
+rankLabel.Font = Enum.Font.GothamBold
+rankLabel.ZIndex = 93
+rankLabel.Parent = pageHome
+
+chal1Label = Instance.new("TextLabel")
+chal1Label.Size = UDim2.new(1, -16, 0, 18)
+chal1Label.Position = UDim2.new(0, 8, 0, 300)
+chal1Label.BackgroundTransparency = 1
+chal1Label.TextColor3 = Theme.TextMain
+chal1Label.TextScaled = true
+chal1Label.Font = Enum.Font.GothamSemibold
+chal1Label.ZIndex = 93
+chal1Label.Parent = pageHome
+
+chal2Label = Instance.new("TextLabel")
+chal2Label.Size = UDim2.new(1, -16, 0, 18)
+chal2Label.Position = UDim2.new(0, 8, 0, 318)
+chal2Label.BackgroundTransparency = 1
+chal2Label.TextColor3 = Theme.TextMain
+chal2Label.TextScaled = true
+chal2Label.Font = Enum.Font.GothamSemibold
+chal2Label.ZIndex = 93
+chal2Label.Parent = pageHome
+
+chal3Label = Instance.new("TextLabel")
+chal3Label.Size = UDim2.new(1, -16, 0, 18)
+chal3Label.Position = UDim2.new(0, 8, 0, 336)
+chal3Label.BackgroundTransparency = 1
+chal3Label.TextColor3 = Theme.TextMain
+chal3Label.TextScaled = true
+chal3Label.Font = Enum.Font.GothamSemibold
+chal3Label.ZIndex = 93
+chal3Label.Parent = pageHome
+
+-- ==========================================
+-- 2) صفحة التخريب والـ Bang المحسّن
+-- ==========================================
+local targetInput = Instance.new("TextBox")
+targetInput.Size = UDim2.new(1, -16, 0, 28)
+targetInput.Position = UDim2.new(0, 8, 0, 8)
+targetInput.BackgroundColor3 = Theme.BgInput
+targetInput.TextColor3 = Theme.TextMain
+targetInput.PlaceholderText = "🔍 اسم اللاعب أو DisplayName أو (random)..."
+targetInput.PlaceholderColor3 = Theme.TextSub
+targetInput.TextScaled = true
+targetInput.Font = Enum.Font.GothamBold
+targetInput.Text = ""
+targetInput.ZIndex = 93
+targetInput.Parent = pageTroll
+styleCorner(targetInput, 8)
+styleStroke(targetInput, Theme.McCrimson, 1.1)
+
+local targetStatus = Instance.new("TextLabel")
+targetStatus.Size = UDim2.new(1, -16, 0, 18)
+targetStatus.Position = UDim2.new(0, 8, 0, 38)
+targetStatus.BackgroundTransparency = 1
+targetStatus.TextColor3 = Theme.McDiamond
+targetStatus.TextScaled = true
+targetStatus.Font = Enum.Font.GothamBold
+targetStatus.Text = "الهدف: غير محدد"
+targetStatus.ZIndex = 93
+targetStatus.Parent = pageTroll
+
+local function findPlayer(query)
+	query = string.lower(string.match(query or "", "^%s*(.-)%s*$") or "")
+	if query == "" then return nil end
+	if query == "random" then
+		local list = {}
+		for _, plr in ipairs(Players:GetPlayers()) do
+			if plr ~= player then table.insert(list, plr) end
+		end
+		return #list > 0 and list[math.random(1, #list)] or nil
+	end
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= player then
+			if string.find(string.lower(plr.Name), query, 1, true)
+				or string.find(string.lower(plr.DisplayName), query, 1, true) then
+				return plr
+			end
+		end
+	end
+	return nil
+end
+
+local function setTargetPlayer(found)
+	state.selectedTarget = found
+	if found then
+		state.targetName = found.Name
+		targetStatus.Text = "الهدف: " .. found.DisplayName .. " (@" .. found.Name .. ")"
+		notify("تم تحديد الهدف", found.DisplayName, "crosshair")
+	else
+		state.targetName = nil
+		targetStatus.Text = "الهدف: غير محدد"
+	end
+end
+
+targetInput.FocusLost:Connect(function()
+	setTargetPlayer(findPlayer(targetInput.Text))
+end)
+
+local function getMyHrp()
+	local c = player.Character
+	return c and c:FindFirstChild("HumanoidRootPart")
+end
+
+local function getTargetHrp()
+	local t = state.selectedTarget
+	if not t or not t.Character then return nil end
+	return t.Character:FindFirstChild("HumanoidRootPart") or t.Character:FindFirstChild("Head")
+end
+
+local trollModeButtons = {}
+
+local function resetCameraToSelf()
+	local myHum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if myHum and workspace.CurrentCamera then
+		workspace.CurrentCamera.CameraSubject = myHum
+	end
+end
+
+local function refreshTrollButtonsText()
+	for modeName, btn in pairs(trollModeButtons) do
+		local baseLabel = btn:GetAttribute("BaseLabel")
+		local active = (state.mode == modeName)
+		btn.BackgroundColor3 = active and Theme.McCrimson or Theme.McSlate
+		btn.Text = "   " .. baseLabel .. (active and " [مفعل]" or "")
+	end
+end
+
+local function hasValidTarget()
+	if not state.selectedTarget or not state.selectedTarget.Parent then
+		targetStatus.Text = state.targetName and "الهدف غادر السيرفر" or "حدد هدفاً أولاً"
+		return false
+	end
+	return true
+end
+
+local function setExclusiveTrollMode(modeName)
+	if state.mode == modeName then
+		state.mode = "None"
+		resetCameraToSelf()
+		refreshTrollButtonsText()
+		return
+	end
+	if not hasValidTarget() then
+		refreshTrollButtonsText()
+		return
+	end
+	state.mode = modeName
+	markTrollModeUsed(modeName)
+	if modeName == "Spectate" then
+		local hum = state.selectedTarget and state.selectedTarget.Character and state.selectedTarget.Character:FindFirstChildOfClass("Humanoid")
+		if hum and workspace.CurrentCamera then workspace.CurrentCamera.CameraSubject = hum end
+	else
+		resetCameraToSelf()
+	end
+	refreshTrollButtonsText()
+end
+
+local function makeTrollToggle(baseLabel, yPos, iconKey, modeName)
+	local b = makeActionButton(pageTroll, baseLabel, yPos, iconKey, Theme.McSlate, 26, function()
+		setExclusiveTrollMode(modeName)
+	end)
+	b:SetAttribute("BaseLabel", baseLabel)
+	trollModeButtons[modeName] = b
+	return b
+end
+
+makeActionButton(pageTroll, "اختيار هدف عشوائي", 58, "shuffle" or "dices", Theme.McAmethyst, 25, function()
+	local rnd = findPlayer("random")
+	if rnd then
+		targetInput.Text = rnd.Name
+		setTargetPlayer(rnd)
+	end
+end)
+
+makeActionButton(pageTroll, "أداة النقر لتحديد الهدف (Click Target)", 86, "target", Theme.McGold, 25, function()
+	local tool = Instance.new("Tool")
+	tool.Name = "MC_TargetTool"
+	tool.RequiresHandle = false
+	tool.TextureId = Icons.target
+	tool.Parent = player.Backpack
+	tool.Activated:Connect(function()
+		local mouse = player:GetMouse()
+		local hit = mouse.Target
+		while hit and not hit:FindFirstChild("Humanoid") do hit = hit.Parent end
+		local plr = hit and Players:GetPlayerFromCharacter(hit)
+		if plr and plr ~= player then
+			targetInput.Text = plr.Name
+			setTargetPlayer(plr)
+		end
+	end)
+	notify("أداة التحديد", "أضيفت إلى حقيبتك", "target")
+end)
+
+makeActionButton(pageTroll, "انتقال فوري للهدف", 114, "navigation", Theme.McDiamond, 25, function()
+	if not hasValidTarget() then return end
+	markTrollModeUsed("Teleport")
+	local myHrp, tHrp = getMyHrp(), getTargetHrp()
+	if myHrp and tHrp then
+		myHrp.AssemblyLinearVelocity = Vector3.zero
+		myHrp.CFrame = tHrp.CFrame * CFrame.new(0, 0, 3)
+	end
+end)
+
+makeTrollToggle("تطيير الهدف (Smart Fling)", 142, "flame", "FlingTarget")
+makeTrollToggle("بانق خلفي مطوّر (Back Bang)", 170, "zap", "BackBang")
+makeTrollToggle("بانق أمامي مطوّر (Front Bang)", 198, "zap", "FrontBang")
+makeTrollToggle("بانق معكوس (Inverse Bang)", 226, "rotatecw", "InverseBang")
+makeTrollToggle("بانق الوجه (Face Bang)", 254, "user", "FaceBang")
+makeTrollToggle("وضع Suck السلس", 282, "activity", "Suck")
+makeTrollToggle("جلوس فوق الرأس (HeadSit)", 310, "crown", "HeadSit")
+makeTrollToggle("جلوس أمام الوجه (FaceSit)", 338, "eye", "FaceSit")
+makeTrollToggle("التصاق بالهدف (Attach)", 366, "lock", "Attach")
+makeTrollToggle("تحليق فوق الهدف (Above)", 394, "rocket", "Above")
+makeTrollToggle("مراقبة الهدف (Spectate)", 422, "camera", "Spectate")
+makeTrollToggle("ستاند 1 (Aura)", 450, "sparkles", "Stand1")
+makeTrollToggle("ستاند 2 (Left)", 478, "sparkles", "Stand2")
+makeTrollToggle("ستاند 3 (JoJo)", 506, "sparkles", "Stand3")
+
+makeActionButton(pageTroll, "سرقة حركات الهدف (Steal Anim)", 534, "refreshcw", Theme.McGrass, 25, function()
+	if not hasValidTarget() then return end
+	local tChar, myChar = state.selectedTarget.Character, player.Character
+	if tChar and myChar and tChar:FindFirstChild("Animate") and myChar:FindFirstChild("Animate") then
+		myChar.Animate:ClearAllChildren()
+		for _, child in ipairs(tChar.Animate:GetChildren()) do
+			child:Clone().Parent = myChar.Animate
+		end
+		notify("تمت السرقة", "تم نسخ حركات الهدف", "check")
+	end
+end)
+
+makeActionButton(pageTroll, "إيقاف جميع أوضاع التخريب", 562, "unlock", Theme.McCrimson, 25, function()
+	state.mode = "None"
+	resetCameraToSelf()
+	refreshTrollButtonsText()
+end)
+
+-- ==========================================
+-- 3) صفحة المضادات الشاملة
+-- ==========================================
+local antiFlagsList = {
+	"antiSit", "antiVoid", "antiDeath", "antiFreeze",
+	"antiBang", "antiAfk", "antiFling", "antiRagdoll",
+	"antiKnockback", "antiDrown", "antiBlind"
+}
+local antiButtonsMap = {}
+local allAntiBtn
+
+local function refreshAllAntiButtonText()
+	if not allAntiBtn then return end
+	local allOn = true
+	for _, flag in ipairs(antiFlagsList) do
+		if not state[flag] then allOn = false break end
+	end
+	allAntiBtn.BackgroundColor3 = allOn and Theme.McGrass or Theme.McGold
+	allAntiBtn.Text = "   تفعيل جميع المضادات (11 درع)" .. (allOn and " [مفعل]" or "")
+end
+
+local function setAntiFlag(flagName, enabled)
+	state[flagName] = enabled
+	local btn = antiButtonsMap[flagName]
+	if btn then
+		local baseTitle = btn:GetAttribute("BaseTitle")
+		btn.BackgroundColor3 = enabled and Theme.McGrass or Theme.McSlate
+		btn.Text = "   " .. baseTitle .. (enabled and " [مفعل]" or "")
+	end
+	refreshAllAntiButtonText()
+end
+
+local function makeAntiToggle(title, yPos, iconKey, flagName)
+	local b = makeActionButton(pageAnti, title, yPos, iconKey, Theme.McSlate, 26, function()
+		local nextVal = not state[flagName]
+		setAntiFlag(flagName, nextVal)
+		if flagName == "antiVoid" and nextVal then
+			local hrp = getMyHrp()
+			if hrp and hrp.Position.Y > -20 then state.lastSafeCFrame = hrp.CFrame end
+		end
+	end)
+	b:SetAttribute("BaseTitle", title)
+	antiButtonsMap[flagName] = b
+end
+
+makeAntiToggle("مضاد جلوس (Anti-Sit)", 8, "shieldcheck", "antiSit")
+makeAntiToggle("مضاد فويد (Anti-Void)", 38, "shieldcheck", "antiVoid")
+makeAntiToggle("مضاد موت (Anti-Death)", 68, "shieldcheck", "antiDeath")
+makeAntiToggle("مضاد تجميد (Anti-Freeze)", 98, "shieldcheck", "antiFreeze")
+makeAntiToggle("مضاد بانق مطوّر (Anti-Bang)", 128, "shieldcheck", "antiBang")
+makeAntiToggle("مضاد AFK (Anti-AFK)", 158, "clock", "antiAfk")
+makeAntiToggle("مضاد تطيير (Anti-Fling)", 188, "shield", "antiFling")
+makeAntiToggle("مضاد راقدول (Anti-Ragdoll)", 218, "shield", "antiRagdoll")
+makeAntiToggle("مضاد دفع (Anti-Knockback)", 248, "shield", "antiKnockback")
+makeAntiToggle("مضاد غرق (Anti-Drown)", 278, "shield", "antiDrown")
+makeAntiToggle("مضاد عتمة/ضباب (Anti-Blind)", 308, "eye", "antiBlind")
+
+allAntiBtn = makeActionButton(pageAnti, "تفعيل جميع المضادات (11 درع)", 340, "crown", Theme.McGold, 30, function()
+	local anyOff = false
+	for _, f in ipairs(antiFlagsList) do
+		if not state[f] then anyOff = true break end
+	end
+	for _, f in ipairs(antiFlagsList) do
+		setAntiFlag(f, anyOff)
+	end
+	if anyOff then
+		local hrp = getMyHrp()
+		if hrp and hrp.Position.Y > -20 then state.lastSafeCFrame = hrp.CFrame end
+	end
+end)
+
+player.Idled:Connect(function()
+	if state.antiAfk then
+		pcall(function()
+			VirtualUser:CaptureController()
+			VirtualUser:ClickButton2(Vector2.zero)
+		end)
+	end
+end)
+
+-- ==========================================
+-- 4) صفحة الشخصية والحركات
+-- ==========================================
+local function cleanupFly()
+	if flyBV then flyBV:Destroy() flyBV = nil end
+	if flyBG then flyBG:Destroy() flyBG = nil end
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if hum then hum.PlatformStand = false end
+end
+
+local flyBtn = makeActionButton(pageChar, "طيران الشخصية (Fly)", 8, "rocket", Theme.McSlate, 26, function(btn)
+	state.flyEnabled = not state.flyEnabled
+	btn.BackgroundColor3 = state.flyEnabled and Theme.McAmethyst or Theme.McSlate
+	btn.Text = "   طيران الشخصية (Fly)" .. (state.flyEnabled and " [مفعل]" or "")
+	if state.flyEnabled then
+		local hrp = getMyHrp()
+		if hrp then
+			cleanupFly()
+			flyBV = Instance.new("BodyVelocity")
+			flyBV.MaxForce = Vector3.new(9e9, 9e9, 9e9)
+			flyBV.Velocity = Vector3.zero
+			flyBV.Parent = hrp
+
+			flyBG = Instance.new("BodyGyro")
+			flyBG.MaxTorque = Vector3.new(9e9, 9e9, 9e9)
+			flyBG.P = 9e4
+			flyBG.CFrame = hrp.CFrame
+			flyBG.Parent = hrp
+		end
+	else
+		cleanupFly()
+	end
+end)
+
+local function restoreCollisions()
+	local char = player.Character
+	if not char then return end
+	for part, oldVal in pairs(savedCanCollide) do
+		if part and part.Parent and part:IsA("BasePart") then
+			part.CanCollide = oldVal
+		end
+	end
+	savedCanCollide = {}
+end
+
+makeActionButton(pageChar, "اختراق الجدران (Noclip)", 38, "ghost", Theme.McSlate, 26, function(btn)
+	state.noclipEnabled = not state.noclipEnabled
+	btn.BackgroundColor3 = state.noclipEnabled and Theme.McAmethyst or Theme.McSlate
+	btn.Text = "   اختراق الجدران (Noclip)" .. (state.noclipEnabled and " [مفعل]" or "")
+	if state.noclipEnabled then
+		savedCanCollide = {}
+		local char = player.Character
+		if char then
+			for _, part in ipairs(char:GetDescendants()) do
+				if part:IsA("BasePart") then savedCanCollide[part] = part.CanCollide end
+			end
+		end
+	else
+		restoreCollisions()
+	end
+end)
+
+local function makeQuickStatControl(labelText, yPos, minV, maxV, currentGetter, currentSetter)
+	local row = Instance.new("Frame")
+	row.Size = UDim2.new(1, -16, 0, 28)
+	row.Position = UDim2.new(0, 8, 0, yPos)
+	row.BackgroundColor3 = Theme.BgInput
+	row.ZIndex = 93
+	row.Parent = pageChar
+	styleCorner(row, 8)
+	styleStroke(row, Theme.McSlate, 1)
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(0.54, -8, 1, 0)
+	lbl.Position = UDim2.new(0, 8, 0, 0)
+	lbl.BackgroundTransparency = 1
+	lbl.TextColor3 = Theme.TextMain
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.TextScaled = true
+	lbl.Font = Enum.Font.GothamBold
+	lbl.Text = labelText .. ": " .. tostring(currentGetter())
+	lbl.ZIndex = 94
+	lbl.Parent = row
+
+	local minusBtn = Instance.new("TextButton")
+	minusBtn.Size = UDim2.new(0.18, -2, 0.8, 0)
+	minusBtn.Position = UDim2.new(0.56, 0, 0.1, 0)
+	minusBtn.BackgroundColor3 = Theme.McCrimson
+	minusBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	minusBtn.TextScaled = true
+	minusBtn.Font = Enum.Font.GothamBold
+	minusBtn.Text = "-"
+	minusBtn.ZIndex = 94
+	minusBtn.Parent = row
+	styleCorner(minusBtn, 6)
+
+	local plusBtn = Instance.new("TextButton")
+	plusBtn.Size = UDim2.new(0.18, -2, 0.8, 0)
+	plusBtn.Position = UDim2.new(0.75, 0, 0.1, 0)
+	plusBtn.BackgroundColor3 = Theme.McGrass
+	plusBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	plusBtn.TextScaled = true
+	plusBtn.Font = Enum.Font.GothamBold
+	plusBtn.Text = "+"
+	plusBtn.ZIndex = 94
+	plusBtn.Parent = row
+	styleCorner(plusBtn, 6)
+
+	local resetBtn = Instance.new("TextButton")
+	resetBtn.Size = UDim2.new(0.07, 0, 0.8, 0)
+	resetBtn.Position = UDim2.new(0.93, 0, 0.1, 0)
+	resetBtn.BackgroundColor3 = Theme.McSlate
+	resetBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	resetBtn.TextScaled = true
+	resetBtn.Font = Enum.Font.GothamBold
+	resetBtn.Text = "↺"
+	resetBtn.ZIndex = 94
+	resetBtn.Parent = row
+	styleCorner(resetBtn, 6)
+
+	local function refresh(val)
+		local clamped = math.clamp(val, minV, maxV)
+		currentSetter(clamped)
+		lbl.Text = labelText .. ": " .. tostring(clamped)
+	end
+
+	minusBtn.MouseButton1Click:Connect(function() refresh(currentGetter() - 15) end)
+	plusBtn.MouseButton1Click:Connect(function() refresh(currentGetter() + 15) end)
+	resetBtn.MouseButton1Click:Connect(function()
+		if labelText:find("مشي") then refresh(16)
+		elseif labelText:find("قفز") then refresh(50)
+		else refresh(70) end
+	end)
+end
+
+makeQuickStatControl("السرعة", 68, 8, 300, function() return state.walkSpeed end, function(v) state.walkSpeed = v end)
+makeQuickStatControl("القفز", 100, 16, 350, function() return state.jumpPower end, function(v) state.jumpPower = v end)
+makeQuickStatControl("الطيران", 132, 15, 350, function() return state.flySpeed end, function(v) state.flySpeed = v end)
+
+local animPresets = {
+	{ name = "Zombie", ids = { idle1="3489171152", idle2="3489171152", walk="3489174223", run="3489173414", jump="616161997", climb="616156119", fall="616157476" } },
+	{ name = "Ninja", ids = { idle1="656117400", idle2="656118341", walk="656121766", run="656118852", jump="656117878", climb="656114359", fall="656115606" } },
+	{ name = "Pirate", ids = { idle1="750781874", idle2="750782770", walk="750785693", run="750783738", jump="750782230", climb="750779899", fall="750780242" } },
+	{ name = "Cowboy", ids = { idle1="1014390418", idle2="1014398616", walk="1014421541", run="1014401683", jump="1014394726", climb="1014380606", fall="1014384571" } },
+	{ name = "Sneaky", ids = { idle1="1132473842", idle2="1132477671", walk="1132510133", run="1132494274", jump="1132489853", climb="1132461372", fall="1132469004" } },
+	{ name = "Princess", ids = { idle1="941003647", idle2="941013098", walk="941028902", run="941015281", jump="941008832", climb="940996062", fall="941000007" } },
+}
+
+local function applyAnimPack(pack)
+	local char = player.Character
+	local anim = char and char:FindFirstChild("Animate")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if anim and hum then
+		anim.Disabled = true
+		pcall(function()
+			anim.idle.Animation1.AnimationId = "rbxassetid://" .. pack.ids.idle1
+			anim.idle.Animation2.AnimationId = "rbxassetid://" .. pack.ids.idle2
+			anim.walk.WalkAnim.AnimationId = "rbxassetid://" .. pack.ids.walk
+			anim.run.RunAnim.AnimationId = "rbxassetid://" .. pack.ids.run
+			anim.jump.JumpAnim.AnimationId = "rbxassetid://" .. pack.ids.jump
+			anim.climb.ClimbAnim.AnimationId = "rbxassetid://" .. pack.ids.climb
+			anim.fall.FallAnim.AnimationId = "rbxassetid://" .. pack.ids.fall
+		end)
+		hum:ChangeState(Enum.HumanoidStateType.Jumping)
+		anim.Disabled = false
+		notify("حركة الشخصية", "تم تطبيق حزمة " .. pack.name, "user")
+	end
+end
+
+makeSectionHeader(pageChar, "حزم حركات الشخصية", 166, "user", Theme.McAmethyst)
+for i, pack in ipairs(animPresets) do
+	makeActionButton(pageChar, "حركة " .. pack.name, 192 + (i - 1) * 28, "play", Theme.McSlate, 25, function()
+		applyAnimPack(pack)
+	end)
+end
+
+-- ==========================================
+-- 5) تبويب المزيد (أدوات، بصرية، سيرفر، سكربتات إضافية = 50+ ميزة)
+-- ==========================================
+makeSectionHeader(pageExtra, "الرتب والمزامنة والأدوات المتقدمة", 8, "gem", Theme.McGold)
+
+buyRankBtn = makeActionButton(pageExtra, "شراء رتبة (صملاوي) - 100 نقطة", 34, "crown", Theme.McGold, 26, function()
+	if state.ownedSamlaawi then
+		state.rank = (state.rank == "صملاوي") and "عضو" or "صملاوي"
+		saveProgress()
+		refreshChallengesUI()
+		syncScriptUsersWithNetwork()
+		return
+	end
+	if state.points >= 100 then
+		state.points -= 100
+		state.ownedSamlaawi = true
+		state.rank = "صملاوي"
+		saveProgress()
+		refreshChallengesUI()
+		syncScriptUsersWithNetwork()
+		notify("مبروك!", "تمت ترقيتك إلى رتبة صملاوي", "crown")
+	else
+		notify("نقاط غير كافية", "تحتاج " .. tostring(100 - state.points) .. " نقطة إضافية", "coins")
+	end
+end)
+
+refreshSyncBtn = makeActionButton(pageExtra, "تحديث مزامنة الرتب", 64, "refreshcw", Theme.McDiamond, 25, function()
+	syncScriptUsersWithNetwork()
+end)
+
+syncStatusLabel = Instance.new("TextLabel")
+syncStatusLabel.Size = UDim2.new(1, -16, 0, 18)
+syncStatusLabel.Position = UDim2.new(0, 8, 0, 92)
+syncStatusLabel.BackgroundTransparency = 1
+syncStatusLabel.TextColor3 = Theme.TextSub
+syncStatusLabel.TextScaled = true
+syncStatusLabel.Font = Enum.Font.GothamSemibold
+syncStatusLabel.Text = syncStatusText
+syncStatusLabel.ZIndex = 93
+syncStatusLabel.Parent = pageExtra
+
+local extraToggles = {
+	{ label = "قفز لا نهائي (Infinite Jump)", icon = "rocket", col = Theme.McDiamond, key = "infiniteJump" },
+	{ label = "دوران سريع (Spin)", icon = "rotatecw", col = Theme.McAmethyst, key = "spinEnabled" },
+	{ label = "Fake Lag (تقطيع حركة)", icon = "wifi", col = Theme.McSlate, key = "fakeLagEnabled" },
+	{ label = "تطيير باللمس (Touch Fling)", icon = "flame", col = Theme.McCrimson, key = "touchFlingEnabled" },
+	{ label = "هالة تطيير (Fling Aura)", icon = "swords", col = Theme.McCrimson, key = "flingAuraEnabled" },
+	{ label = "توسيع المجال (FOV 95)", icon = "eye", col = Theme.McDiamond, key = "fovEnabled" },
+	{ label = "إضاءة كاملة (FullBright)", icon = "sun", col = Theme.McGold, key = "fullBright" },
+	{ label = "إزالة الضباب (No Fog)", icon = "moon", col = Theme.McSlate, key = "noFog" },
+	{ label = "كشف اللاعبين (Player ESP)", icon = "users", col = Theme.McGrass, key = "espEnabled" },
+	{ label = "تضخيم الضربات (Hitboxes)", icon = "box", col = Theme.McAmethyst, key = "hitboxesEnabled" },
+	{ label = "نقل بالنقر (Click TP)", icon = "navigation", col = Theme.McDiamond, key = "clickTpEnabled" },
+}
+
+for idx, item in ipairs(extraToggles) do
+	makeActionButton(pageExtra, item.label, 114 + (idx - 1) * 28, item.icon, item.col, 25, function(btn)
+		state[item.key] = not state[item.key]
+		if item.key == "fovEnabled" then
+			workspace.CurrentCamera.FieldOfView = state.fovEnabled and state.fovValue or 70
+		elseif item.key == "fullBright" then
+			Lighting.Ambient = state.fullBright and Color3.new(1, 1, 1) or Color3.fromRGB(127, 127, 127)
+			Lighting.Brightness = state.fullBright and 3 or 1
+		elseif item.key == "noFog" then
+			Lighting.FogEnd = state.noFog and 100000 or 1000
+		end
+		btn.Text = "   " .. item.label .. (state[item.key] and " [مفعل]" or "")
+	end)
+end
+
+local yUtilityStart = 114 + (#extraToggles * 28) + 4
+makeSectionHeader(pageExtra, "نقاط الحفظ والسيرفر والأدوات", yUtilityStart, "terminal", Theme.McGrass)
+
+makeActionButton(pageExtra, "حفظ نقطة انتقال (Checkpoint)", yUtilityStart + 26, "lock", Theme.McGrass, 25, function()
+	local hrp = getMyHrp()
+	if hrp then
+		state.savedCheckpoint = hrp.CFrame
+		notify("تم الحفظ", "تم حفظ موقعك الحالي", "check")
+	end
+end)
+
+makeActionButton(pageExtra, "العودة لنقطة الحفظ", yUtilityStart + 54, "unlock", Theme.McDiamond, 25, function()
+	local hrp = getMyHrp()
+	if hrp and state.savedCheckpoint then
+		hrp.AssemblyLinearVelocity = Vector3.zero
+		hrp.CFrame = state.savedCheckpoint
+	end
+end)
+
+makeActionButton(pageExtra, "إعادة دخول السيرفر (Rejoin)", yUtilityStart + 82, "refreshcw", Theme.McGold, 25, function()
+	TeleportService:Teleport(game.PlaceId, player)
+end)
+
+makeActionButton(pageExtra, "تبديل سيرفر عشوائي (Server Hop)", yUtilityStart + 110, "globe", Theme.McAmethyst, 25, function()
+	task.spawn(function()
+		local ok, res = pcall(function()
+			return HttpService:JSONDecode(game:HttpGetAsync("https://games.roblox.com/v1/games/" .. tostring(game.PlaceId) .. "/servers/Public?sortOrder=Asc&limit=100"))
+		end)
+		if ok and res and type(res.data) == "table" then
+			local servers = {}
+			for _, s in ipairs(res.data) do
+				if s.playing < s.maxPlayers and s.id ~= game.JobId then
+					table.insert(servers, s.id)
+				end
+			end
+			if #servers > 0 then
+				TeleportService:TeleportToPlaceInstance(game.PlaceId, servers[math.random(1, #servers)], player)
+			end
+		end
+	end)
+end)
+
+makeActionButton(pageExtra, "إعادة إحياء فورية في المكان", yUtilityStart + 138, "activity", Theme.McCrimson, 25, function()
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if hrp and hum then
+		local oldCf = hrp.CFrame
+		hum.Health = 0
+		player.CharacterAdded:Wait():WaitForChild("HumanoidRootPart").CFrame = oldCf
+	end
+end)
+
+makeActionButton(pageExtra, "تشغيل Infinite Yield", yUtilityStart + 166, "terminal", Theme.McSlate, 25, function()
+	pcall(function()
+		loadstring(game:HttpGet("https://raw.githubusercontent.com/EdgeIY/infiniteyield/master/source"))()
+	end)
+end)
+
+makeActionButton(pageExtra, "تشغيل Emotes Hub", yUtilityStart + 194, "music", Theme.McSlate, 25, function()
+	pcall(function()
+		loadstring(game:HttpGet("https://raw.githubusercontent.com/7yd7/Hub/refs/heads/Branch/GUIS/Emotes.lua"))()
+	end)
+end)
+
+pageExtra.CanvasSize = UDim2.new(0, 0, 0, yUtilityStart + 232)
+
+-- دعم القفز اللانهائي والنقر للانتقال
+UserInputService.JumpRequest:Connect(function()
+	if state.infiniteJump then
+		local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
+	end
+end)
+
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	if gameProcessed then return end
+	if state.clickTpEnabled and input.UserInputType == Enum.UserInputType.MouseButton1 then
+		local mouse = player:GetMouse()
+		local hrp = getMyHrp()
+		if hrp and mouse and mouse.Hit then
+			hrp.AssemblyLinearVelocity = Vector3.zero
+			hrp.CFrame = CFrame.new(mouse.Hit.Position + Vector3.new(0, 3, 0))
+		end
+	end
+end)
+
+-- تحديث ESP و Hitboxes
+local function updateVisualAssists()
+	espFolder:ClearAllChildren()
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= player and plr.Character then
+			local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
+			local head = plr.Character:FindFirstChild("Head")
+			if hrp and head then
+				if state.espEnabled then
+					local bbg = Instance.new("BillboardGui")
+					bbg.Size = UDim2.new(0, 120, 0, 22)
+					bbg.StudsOffset = Vector3.new(0, 2.5, 0)
+					bbg.AlwaysOnTop = true
+					bbg.Adornee = head
+					bbg.Parent = espFolder
+
+					local lbl = Instance.new("TextLabel")
+					lbl.Size = UDim2.new(1, 0, 1, 0)
+					lbl.BackgroundColor3 = Color3.fromRGB(15, 18, 28)
+					lbl.BackgroundTransparency = 0.25
+					lbl.TextColor3 = Theme.McDiamond
+					lbl.TextScaled = true
+					lbl.Font = Enum.Font.GothamBold
+					local dist = math.floor((hrp.Position - (getMyHrp() and getMyHrp().Position or hrp.Position)).Magnitude)
+					lbl.Text = plr.DisplayName .. " [" .. tostring(dist) .. "m]"
+					lbl.Parent = bbg
+					styleCorner(lbl, 6)
+				end
+				if state.hitboxesEnabled then
+					hrp.Size = Vector3.new(7, 7, 7)
+					hrp.Transparency = 0.7
+					hrp.CanCollide = false
+				else
+					hrp.Size = Vector3.new(2, 2, 1)
+					hrp.Transparency = 1
+				end
+			end
+		end
+	end
+end
+
+refreshChallengesUI()
+syncScriptUsersWithNetwork()
+
+player.CharacterAdded:Connect(function()
+	savedCanCollide = {}
+	cleanupFly()
+	task.wait(0.2)
+	updateAllScriptUserTags()
+end)
+
+-- ==========================================
+-- الحلقات الرئيسية المحسّنة (الفيزياء، المضادات، Bang، Fling)
+-- ==========================================
+RunService.Stepped:Connect(function()
+	if state.noclipEnabled and player.Character then
+		for _, part in ipairs(player.Character:GetDescendants()) do
+			if part:IsA("BasePart") then part.CanCollide = false end
+		end
+	end
+	if state.antiFling then
+		for _, other in ipairs(Players:GetPlayers()) do
+			if other ~= player and other.Character then
+				for _, part in ipairs(other.Character:GetDescendants()) do
+					if part:IsA("BasePart") then part.CanCollide = false end
+				end
+			end
+		end
+	end
+end)
+
+local uiTimerAccum = 0
+local saveTimerAccum = 0
+local netSyncAccum = 0
+local fakeLagAccum = 0
+
+RunService.RenderStepped:Connect(function(dt)
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	local cam = workspace.CurrentCamera
+
+	state.elapsedSeconds += dt
+	if not state.challenge1Done and state.elapsedSeconds >= state.fiveHoursGoal then
+		state.challenge1Done = true
+		awardPoints(50)
+	end
+
+	saveTimerAccum += dt
+	if saveTimerAccum >= 10 then
+		saveTimerAccum = 0
+		saveProgress()
+	end
+
+	netSyncAccum += dt
+	if netSyncAccum >= SYNC_INTERVAL then
+		netSyncAccum = 0
+		syncScriptUsersWithNetwork()
+	end
+
+	uiTimerAccum += dt
+	if uiTimerAccum >= 1 then
+		uiTimerAccum = 0
+		updateAllScriptUserTags()
+		if state.espEnabled or state.hitboxesEnabled then
+			updateVisualAssists()
+		end
+		if pageHome.Visible then
+			refreshChallengesUI()
+		end
+	end
+
+	if state.mode ~= "None" and (not state.selectedTarget or not state.selectedTarget.Parent) then
+		local wasActive = true
+		state.selectedTarget = nil
+		state.mode = "None"
+		resetCameraToSelf()
+		refreshTrollButtonsText()
+		targetStatus.Text = state.targetName and "الهدف غادر" or "الهدف: غير محدد"
+		if wasActive and state.targetName then
+			state.playersLeftUnderTrollCount += 1
+			if not state.challenge2Done and state.playersLeftUnderTrollCount >= 5 then
+				state.challenge2Done = true
+				awardPoints(30)
+			else
+				saveProgress()
+				refreshChallengesUI()
+			end
+		end
+	end
+
+	-- المضادات
+	if state.antiSit and hum then
+		hum:SetStateEnabled(Enum.HumanoidStateType.Seated, false)
+		if hum.Sit then hum.Sit = false end
+	elseif hum then
+		hum:SetStateEnabled(Enum.HumanoidStateType.Seated, true)
+	end
+
+	if state.antiVoid and hrp then
+		if hrp.Position.Y < -35 then
+			hrp.AssemblyLinearVelocity = Vector3.zero
+			hrp.CFrame = (state.lastSafeCFrame or CFrame.new(0, 25, 0)) * CFrame.new(0, 3, 0)
+		elseif hrp.Position.Y > -20 and (not hum or hum:GetState() ~= Enum.HumanoidStateType.Freefall) then
+			state.lastSafeCFrame = hrp.CFrame
+		end
+	end
+
+	if state.antiDeath and hum then
+		hum:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
+		if hum.Health <= 0 or hum.Health < hum.MaxHealth then hum.Health = hum.MaxHealth end
+	elseif hum then
+		hum:SetStateEnabled(Enum.HumanoidStateType.Dead, true)
+	end
+
+	if state.antiFreeze and hum then
+		if not state.flyEnabled then hum.PlatformStand = false end
+		if hum.WalkSpeed <= 0 then hum.WalkSpeed = math.max(state.walkSpeed, 16) end
+	end
+
+	if state.antiRagdoll and hum then
+		hum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
+		hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
+	end
+
+	if state.antiKnockback and hrp and state.mode == "None" then
+		if hrp.AssemblyLinearVelocity.Magnitude > 95 then
+			hrp.AssemblyLinearVelocity = Vector3.zero
+		end
+	end
+
+	if state.antiDrown and hum then
+		pcall(function() hum:SetStateEnabled(Enum.HumanoidStateType.Swimming, false) end)
+	end
+
+	if state.antiBang and hrp and state.mode == "None" then
+		for _, other in ipairs(Players:GetPlayers()) do
+			if other ~= player and other.Character then
+				local oHrp = other.Character:FindFirstChild("HumanoidRootPart")
+				if oHrp then
+					local dist = (oHrp.Position - hrp.Position).Magnitude
+					if dist < 3.6 and (oHrp.AssemblyLinearVelocity.Magnitude > 10 or other.Character:FindFirstChildOfClass("Humanoid")) then
+						hrp.AssemblyLinearVelocity = Vector3.zero
+						hrp.CFrame = hrp.CFrame * CFrame.new(0, 0, 5.2)
+					end
+				end
+			end
+		end
+	end
+
+	if hum and not state.flyEnabled then
+		hum.WalkSpeed = state.walkSpeed
+		hum.UseJumpPower = true
+		hum.JumpPower = state.jumpPower
+	end
+
+	if state.spinEnabled and hrp then
+		hrp.CFrame = hrp.CFrame * CFrame.Angles(0, math.rad(state.spinSpeed * dt * 10), 0)
+	end
+
+	if state.fakeLagEnabled and hrp then
+		fakeLagAccum += dt
+		if fakeLagAccum >= 0.35 then
+			fakeLagAccum = 0
+			hrp.Anchored = not hrp.Anchored
+		end
+	elseif hrp and hrp.Anchored and not state.flyEnabled then
+		hrp.Anchored = false
+	end
+
+	-- أنماط التخريب والـ Bang المحسّنة
+	local tHrp = getTargetHrp()
+	if hrp and tHrp and state.mode ~= "None" and state.mode ~= "Spectate" then
+		state.bangPhase += dt * 16
+		local pulse = (math.sin(state.bangPhase) + 1) * 0.5 -- قيمة ناعمة بين 0 و 1
+
+		if state.mode == "FlingTarget" then
+			state.flingPhase += dt * 30
+			local x = math.cos(state.flingPhase) * 3.2
+			local z = math.sin(state.flingPhase) * 3.2
+			local y = 2.5 + math.sin(state.flingPhase * 2) * 1.4
+			local pos = tHrp.Position + Vector3.new(x, y, z)
+			hrp.AssemblyLinearVelocity = (tHrp.Position - hrp.Position).Unit * 240 + Vector3.new(0, 150, 0)
+			hrp.CFrame = CFrame.lookAt(pos, tHrp.Position)
+		elseif state.mode == "Above" then
+			hrp.AssemblyLinearVelocity = Vector3.zero
+			hrp.CFrame = tHrp.CFrame * CFrame.new(0, 6, 0)
+		elseif state.mode == "Attach" then
+			hrp.AssemblyLinearVelocity = Vector3.zero
+			hrp.CFrame = tHrp.CFrame * CFrame.new(0, 0, 1.7)
+		elseif state.mode == "BackBang" then
+			local zOff = 1.3 + pulse * 1.8
+			hrp.AssemblyLinearVelocity = Vector3.zero
+			hrp.CFrame = tHrp.CFrame * CFrame.new(0, 0, zOff)
+		elseif state.mode == "FrontBang" then
+			state.frontBangAngle += dt * 6
+			local zOff = 1.4 + pulse * 1.5
+			local sway = math.sin(state.frontBangAngle) * 0.45
+			local targetCf = tHrp.CFrame * CFrame.new(sway, 0, -zOff)
+			hrp.AssemblyLinearVelocity = Vector3.zero
+			hrp.CFrame = CFrame.lookAt(targetCf.Position, tHrp.Position)
+		elseif state.mode == "InverseBang" then
+			if hum then hum.Sit = true end
+			local zOff = 1.2 + pulse * 1.7
+			hrp.AssemblyLinearVelocity = Vector3.zero
+			hrp.CFrame = tHrp.CFrame * CFrame.new(0, -0.4, -zOff) * CFrame.Angles(-1.35, 0, 0)
+		elseif state.mode == "FaceBang" then
+			local head = state.selectedTarget.Character and state.selectedTarget.Character:FindFirstChild("Head")
+			local baseCf = head and head.CFrame or tHrp.CFrame
+			local zOff = 1.1 + pulse * 1.3
+			hrp.AssemblyLinearVelocity = Vector3.zero
+			hrp.CFrame = CFrame.lookAt((baseCf * CFrame.new(0, -0.5, -zOff)).Position, baseCf.Position)
+		elseif state.mode == "Suck" then
+			if hum then hum.Sit = true end
+			local dist = 1.2 + pulse * 2.2
+			local pos = (tHrp.CFrame * CFrame.new(0, -1.4, -dist)).Position
+			hrp.AssemblyLinearVelocity = Vector3.zero
+			hrp.CFrame = CFrame.lookAt(pos, tHrp.Position)
+		elseif state.mode == "HeadSit" then
+			if hum then hum.Sit = true end
+			local head = state.selectedTarget.Character and state.selectedTarget.Character:FindFirstChild("Head")
+			local baseCf = head and head.CFrame or tHrp.CFrame
+			hrp.AssemblyLinearVelocity = Vector3.zero
+			hrp.CFrame = baseCf * CFrame.new(0, 1.1, 0.35)
+		elseif state.mode == "FaceSit" then
+			if hum then hum.Sit = true end
+			local head = state.selectedTarget.Character and state.selectedTarget.Character:FindFirstChild("Head")
+			local baseCf = head and head.CFrame or tHrp.CFrame
+			hrp.AssemblyLinearVelocity = Vector3.zero
+			hrp.CFrame = baseCf * CFrame.new(0, -0.2, -1.1) * CFrame.Angles(0, math.pi, 0)
+		elseif state.mode == "Stand1" then
+			hrp.AssemblyLinearVelocity = Vector3.zero
+			hrp.CFrame = tHrp.CFrame * CFrame.new(0, 4.2, 2.2)
+		elseif state.mode == "Stand2" then
+			hrp.AssemblyLinearVelocity = Vector3.zero
+			hrp.CFrame = tHrp.CFrame * CFrame.new(-3.2, 3.8, 2.0)
+		elseif state.mode == "Stand3" then
+			hrp.AssemblyLinearVelocity = Vector3.zero
+			hrp.CFrame = tHrp.CFrame * CFrame.new(3.2, 4.5, 2.0)
+		end
+	end
+
+	-- Touch Fling و Fling Aura
+	if hrp and (state.touchFlingEnabled or state.flingAuraEnabled) then
+		for _, other in ipairs(Players:GetPlayers()) do
+			if other ~= player and other.Character then
+				local oHrp = other.Character:FindFirstChild("HumanoidRootPart")
+				if oHrp then
+					local dist = (oHrp.Position - hrp.Position).Magnitude
+					if (state.touchFlingEnabled and dist < 5.5) or (state.flingAuraEnabled and dist < 14) then
+						hrp.AssemblyLinearVelocity = (oHrp.Position - hrp.Position).Unit * 210 + Vector3.new(0, 130, 0)
+					end
+				end
+			end
+		end
+	end
+
+	-- طيران الشخصية
+	if state.flyEnabled and hrp and hum and cam then
+		hum.PlatformStand = true
+		local move = Vector3.zero
+		if hum.MoveDirection.Magnitude > 0 then
+			local camLook = Vector3.new(cam.CFrame.LookVector.X, 0, cam.CFrame.LookVector.Z)
+			local camRight = Vector3.new(cam.CFrame.RightVector.X, 0, cam.CFrame.RightVector.Z)
+			if camLook.Magnitude > 0 then camLook = camLook.Unit end
+			if camRight.Magnitude > 0 then camRight = camRight.Unit end
+			move += (cam.CFrame.LookVector * hum.MoveDirection:Dot(camLook)) + (cam.CFrame.RightVector * hum.MoveDirection:Dot(camRight))
+		end
+		if UserInputService:IsKeyDown(Enum.KeyCode.Space) or UserInputService:IsKeyDown(Enum.KeyCode.E) then
+			move += Vector3.new(0, 1, 0)
+		end
+		if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or UserInputService:IsKeyDown(Enum.KeyCode.Q) then
+			move -= Vector3.new(0, 1, 0)
+		end
+		if flyBV then flyBV.Velocity = (move.Magnitude > 0) and (move.Unit * state.flySpeed) or Vector3.zero end
+		if flyBG then flyBG.CFrame = cam.CFrame end
+	end
+end)
