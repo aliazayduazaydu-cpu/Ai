@@ -1,5 +1,5 @@
 -- ==========================================
--- Mohammed V.2 | Roblox x Minecraft Compact Hub
+-- Mohammed V.3 | Upgraded MC x Roblox Hub & Smart Target
 -- ==========================================
 
 local Players = game:GetService("Players")
@@ -13,8 +13,6 @@ local StarterGui = game:GetService("StarterGui")
 local CoreGui = game:GetService("CoreGui")
 
 local player = Players.LocalPlayer
-local camera = workspace.CurrentCamera
-
 local SYNC_ENDPOINT_URL = ""
 local SYNC_INTERVAL = 8
 
@@ -35,7 +33,7 @@ local function getParentGui()
 	return ok and CoreGui or player:WaitForChild("PlayerGui")
 end
 
--- مكتبة أيقونات مدمجة من ملف Icons.txt
+-- أيقونات من ملف Icons.txt
 local Icons = {
 	home = "rbxassetid://10723407389",
 	sword = "rbxassetid://10734975486",
@@ -52,61 +50,53 @@ local Icons = {
 	navigation = "rbxassetid://10734906744",
 	rocket = "rbxassetid://10734934585",
 	sparkles = "rbxassetid://10734966248",
-	wrench = "rbxassetid://10747383470",
-	settings = "rbxassetid://10734950309",
 	refreshcw = "rbxassetid://10734933222",
-	send = "rbxassetid://10734943902",
-	search = "rbxassetid://10734943674",
 	target = "rbxassetid://10734977012",
-	skull = "rbxassetid://10734962068",
 	ghost = "rbxassetid://10723396107",
-	bomb = "rbxassetid://10709781460",
 	sun = "rbxassetid://10734974297",
 	moon = "rbxassetid://10734897102",
 	wifi = "rbxassetid://10747382504",
 	globe = "rbxassetid://10723404337",
 	play = "rbxassetid://10734923549",
-	compass = "rbxassetid://10709811445",
 	hammer = "rbxassetid://10723405360",
-	axe = "rbxassetid://10709769508",
 	gem = "rbxassetid://10723396000",
 	coins = "rbxassetid://10709811110",
 	clock = "rbxassetid://10709805144",
 	crosshair = "rbxassetid://10709818534",
 	box = "rbxassetid://10709782497",
-	layers = "rbxassetid://10723424505",
-	cpu = "rbxassetid://10709813383",
 	activity = "rbxassetid://10709752035",
 	lock = "rbxassetid://10723434711",
 	unlock = "rbxassetid://10747366027",
 	rotatecw = "rbxassetid://10734940654",
 	check = "rbxassetid://10709790644",
 	terminal = "rbxassetid://10734982144",
-	gamepad = "rbxassetid://10723395457",
 	music = "rbxassetid://10734905958",
 	camera = "rbxassetid://10709789686",
-	chevronright = "rbxassetid://10709791437",
+	dices = "rbxassetid://10723343321",
+	search = "rbxassetid://10734943674",
 }
 
-local Theme = {
-	BgMain = Color3.fromRGB(16, 17, 22),
-	BgCard = Color3.fromRGB(24, 26, 34),
-	BgInput = Color3.fromRGB(12, 13, 18),
-	McGrass = Color3.fromRGB(67, 138, 56),
-	McDirt = Color3.fromRGB(112, 76, 48),
-	McDiamond = Color3.fromRGB(66, 196, 214),
-	McGold = Color3.fromRGB(224, 176, 48),
-	McAmethyst = Color3.fromRGB(138, 79, 204),
-	McCrimson = Color3.fromRGB(196, 58, 72),
-	McSlate = Color3.fromRGB(48, 54, 70),
-	TextMain = Color3.fromRGB(245, 247, 255),
-	TextSub = Color3.fromRGB(170, 178, 200),
+local Palette = {
+	FrameBg = Color3.fromRGB(17, 19, 25),
+	PanelBg = Color3.fromRGB(25, 28, 36),
+	InputBg = Color3.fromRGB(12, 14, 19),
+	Grass = Color3.fromRGB(76, 152, 58),
+	GrassDark = Color3.fromRGB(48, 102, 37),
+	Dirt = Color3.fromRGB(122, 81, 48),
+	Diamond = Color3.fromRGB(58, 202, 224),
+	Gold = Color3.fromRGB(234, 182, 44),
+	Amethyst = Color3.fromRGB(146, 82, 218),
+	Crimson = Color3.fromRGB(206, 54, 72),
+	BtnIdle = Color3.fromRGB(35, 39, 51),
+	TextLight = Color3.fromRGB(248, 250, 255),
+	TextMuted = Color3.fromRGB(165, 174, 196),
 }
 
 local state = {
 	selectedTarget = nil,
 	targetName = nil,
-	mode = "None", -- None, FlingTarget, BackBang, Above, Attach, FrontBang, InverseBang, FaceBang, Suck, HeadSit, FaceSit, Stand1, Stand2, Stand3, Spectate
+	cycleIndex = 0,
+	mode = "None",
 	antiSit = false,
 	antiVoid = false,
 	antiDeath = false,
@@ -117,7 +107,6 @@ local state = {
 	antiRagdoll = false,
 	antiKnockback = false,
 	antiDrown = false,
-	antiBlind = false,
 	flyEnabled = false,
 	noclipEnabled = false,
 	infiniteJump = false,
@@ -130,14 +119,11 @@ local state = {
 	walkSpeed = 16,
 	jumpPower = 50,
 	fovEnabled = false,
-	fovValue = 85,
+	fovValue = 92,
 	fullBright = false,
 	noFog = false,
-	nightMode = false,
 	espEnabled = false,
-	tracersEnabled = false,
 	hitboxesEnabled = false,
-	autoSprint = false,
 	clickTpEnabled = false,
 	savedCheckpoint = nil,
 	flingPhase = 0,
@@ -232,7 +218,7 @@ saveProgress()
 local sharedRankRegistry = _G.MohammedV2RankRegistry or {}
 _G.MohammedV2RankRegistry = sharedRankRegistry
 local remoteScriptUsers = {}
-local syncStatusText = "مزامنة: محلية نشطة"
+local syncStatusText = "المزامنة: جاهزة"
 local syncStatusLabel
 
 local function sanitizeRank(r)
@@ -277,7 +263,7 @@ local function updateAllScriptUserTags()
 				if not existing then
 					local bbg = Instance.new("BillboardGui")
 					bbg.Name = "MohammedMemberTag"
-					bbg.Size = UDim2.new(0, 110, 0, 26)
+					bbg.Size = UDim2.new(0, 104, 0, 22)
 					bbg.StudsOffset = Vector3.new(0, 2.3, 0)
 					bbg.AlwaysOnTop = true
 					bbg.ResetOnSpawn = false
@@ -287,16 +273,16 @@ local function updateAllScriptUserTags()
 					local tagLbl = Instance.new("TextLabel")
 					tagLbl.Name = "TagText"
 					tagLbl.Size = UDim2.new(1, 0, 1, 0)
-					tagLbl.BackgroundColor3 = entry.rank == "صملاوي" and Theme.McGold or Theme.McGrass
-					tagLbl.BackgroundTransparency = 0.1
+					tagLbl.BackgroundColor3 = entry.rank == "صملاوي" and Palette.Gold or Palette.Grass
+					tagLbl.BackgroundTransparency = 0.08
 					tagLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
-					tagLbl.TextScaled = true
+					tagLbl.TextSize = 12
 					tagLbl.Font = Enum.Font.GothamBold
-					tagLbl.Text = "⛏ " .. entry.rank
+					tagLbl.Text = entry.rank
 					tagLbl.Parent = bbg
 
 					local corner = Instance.new("UICorner")
-					corner.CornerRadius = UDim.new(0, 8)
+					corner.CornerRadius = UDim.new(0, 7)
 					corner.Parent = tagLbl
 
 					local stroke = Instance.new("UIStroke")
@@ -306,8 +292,8 @@ local function updateAllScriptUserTags()
 				else
 					local lbl = existing:FindFirstChild("TagText")
 					if lbl then
-						lbl.Text = "⛏ " .. entry.rank
-						lbl.BackgroundColor3 = entry.rank == "صملاوي" and Theme.McGold or Theme.McGrass
+						lbl.Text = entry.rank
+						lbl.BackgroundColor3 = entry.rank == "صملاوي" and Palette.Gold or Palette.Grass
 					end
 				end
 			elseif existing then
@@ -349,7 +335,7 @@ end
 local function syncScriptUsersWithNetwork()
 	publishSelfRankPresence()
 	if SYNC_ENDPOINT_URL == "" or SYNC_ENDPOINT_URL == nil then
-		syncStatusText = "مزامنة: تلقائية مشركة"
+		syncStatusText = "المزامنة: محلية نشطة"
 		updateAllScriptUserTags()
 		refreshSyncStatusUI()
 		return
@@ -399,49 +385,47 @@ local function syncScriptUsersWithNetwork()
 						end
 					end
 				end
-				syncStatusText = "مزامنة: متصل"
+				syncStatusText = "المزامنة: متصل"
 			end
 		else
-			syncStatusText = "مزامنة: احتياطي"
+			syncStatusText = "المزامنة: احتياطي"
 		end
 		updateAllScriptUserTags()
 		refreshSyncStatusUI()
 	end)
 end
 
--- أدوات مساعدة للواجهة والدوال
+-- أدوات التنسيق والواجهة
 local flyBV, flyBG
 local savedCanCollide = {}
 local espFolder = Instance.new("Folder")
 espFolder.Name = "MohammedV2_ESP"
 espFolder.Parent = getParentGui()
 
-local function styleCorner(obj, radius)
+local function addCorner(obj, radius)
 	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, radius or 9)
+	c.CornerRadius = UDim.new(0, radius or 8)
 	c.Parent = obj
 	return c
 end
 
-local function styleStroke(obj, color, thickness)
+local function addStroke(obj, color, thickness)
 	local s = Instance.new("UIStroke")
-	s.Color = color or Color3.fromRGB(90, 96, 118)
+	s.Color = color or Color3.fromRGB(100, 110, 136)
 	s.Thickness = thickness or 1.2
 	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	s.Parent = obj
 	return s
 end
 
-local function addIcon(parent, iconId, sizePx, xOffset)
-	local img = Instance.new("ImageLabel")
-	img.Size = UDim2.new(0, sizePx or 16, 0, sizePx or 16)
-	img.Position = UDim2.new(0, xOffset or 8, 0.5, -(sizePx or 16) / 2)
-	img.BackgroundTransparency = 1
-	img.Image = iconId or Icons.sparkles
-	img.ImageColor3 = Color3.fromRGB(255, 255, 255)
-	img.ZIndex = (parent.ZIndex or 90) + 1
-	img.Parent = parent
-	return img
+local function addPad(obj, left, right, top, bottom)
+	local p = Instance.new("UIPadding")
+	p.PaddingLeft = UDim.new(0, left or 8)
+	p.PaddingRight = UDim.new(0, right or 8)
+	p.PaddingTop = UDim.new(0, top or 0)
+	p.PaddingBottom = UDim.new(0, bottom or 0)
+	p.Parent = obj
+	return p
 end
 
 local function notify(title, text, iconKey)
@@ -450,13 +434,13 @@ local function notify(title, text, iconKey)
 			Title = title,
 			Text = text,
 			Icon = Icons[iconKey] or Icons.sparkles,
-			Duration = 3,
+			Duration = 2.2,
 		})
 	end)
 end
 
 -- ==========================================
--- الواجهة المصغّرة العصرية (روبلوكسي × ماين كرافت)
+-- الواجهة العصرية المطوّرة (MC x Roblox)
 -- ==========================================
 local gui = Instance.new("ScreenGui")
 gui.Name = "MohammedV2Gui"
@@ -468,69 +452,76 @@ gui.Parent = getParentGui()
 
 local mainFrame = Instance.new("Frame")
 mainFrame.Name = "MainMenu"
-mainFrame.Size = UDim2.new(0, 395, 0, 275)
-mainFrame.Position = UDim2.new(0.5, -197.5, 0.5, -137.5)
-mainFrame.BackgroundColor3 = Theme.BgMain
+mainFrame.Size = UDim2.new(0, 364, 0, 274)
+mainFrame.Position = UDim2.new(0.5, -182, 0.5, -137)
+mainFrame.BackgroundColor3 = Palette.FrameBg
 mainFrame.BorderSizePixel = 0
 mainFrame.Visible = false
 mainFrame.ZIndex = 90
 mainFrame.Parent = gui
-styleCorner(mainFrame, 14)
-styleStroke(mainFrame, Theme.McDiamond, 1.6)
+addCorner(mainFrame, 13)
+addStroke(mainFrame, Palette.Diamond, 1.8)
 
--- شريط علوي ماين كرافتي/روبلوكسي مدمج
-local topHeader = Instance.new("Frame")
-topHeader.Size = UDim2.new(1, -12, 0, 28)
-topHeader.Position = UDim2.new(0, 6, 0, 6)
-topHeader.BackgroundColor3 = Theme.McGrass
-topHeader.BorderSizePixel = 0
-topHeader.ZIndex = 91
-topHeader.Parent = mainFrame
-styleCorner(topHeader, 10)
-styleStroke(topHeader, Theme.McDirt, 1.4)
+-- شريط علوي ماين كرافتي/روبلوكسي مزدوج الطابع
+local headerFrame = Instance.new("Frame")
+headerFrame.Size = UDim2.new(1, -10, 0, 30)
+headerFrame.Position = UDim2.new(0, 5, 0, 5)
+headerFrame.BackgroundColor3 = Palette.Grass
+headerFrame.BorderSizePixel = 0
+headerFrame.ZIndex = 91
+headerFrame.Parent = mainFrame
+addCorner(headerFrame, 9)
+addStroke(headerFrame, Palette.Gold, 1.2)
 
-addIcon(topHeader, Icons.hammer, 16, 8)
+local headerIcon = Instance.new("ImageLabel")
+headerIcon.Size = UDim2.new(0, 16, 0, 16)
+headerIcon.Position = UDim2.new(0, 7, 0.5, -8)
+headerIcon.BackgroundTransparency = 1
+headerIcon.Image = Icons.hammer
+headerIcon.ImageColor3 = Color3.fromRGB(255, 255, 255)
+headerIcon.ZIndex = 92
+headerIcon.Parent = headerFrame
 
-local titleBar = Instance.new("TextLabel")
-titleBar.Size = UDim2.new(1, -66, 1, 0)
-titleBar.Position = UDim2.new(0, 28, 0, 0)
-titleBar.BackgroundTransparency = 1
-titleBar.TextColor3 = Color3.fromRGB(255, 255, 255)
-titleBar.TextXAlignment = Enum.TextXAlignment.Left
-titleBar.TextScaled = true
-titleBar.Font = Enum.Font.GothamBold
-titleBar.Text = "MOHAMMED V.2 | MC × ROBLOX"
-titleBar.ZIndex = 92
-titleBar.Parent = topHeader
+local headerTitle = Instance.new("TextLabel")
+headerTitle.Size = UDim2.new(1, -56, 1, 0)
+headerTitle.Position = UDim2.new(0, 27, 0, 0)
+headerTitle.BackgroundTransparency = 1
+headerTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+headerTitle.TextXAlignment = Enum.TextXAlignment.Left
+headerTitle.TextSize = 12
+headerTitle.Font = Enum.Font.GothamBold
+headerTitle.Text = "MOHAMMED V.3 | MC × ROBLOX"
+headerTitle.ZIndex = 92
+headerTitle.Parent = headerFrame
 
 local closeBtn = Instance.new("TextButton")
 closeBtn.Size = UDim2.new(0, 22, 0, 22)
-closeBtn.Position = UDim2.new(1, -25, 0.5, -11)
-closeBtn.BackgroundColor3 = Theme.McCrimson
+closeBtn.Position = UDim2.new(1, -26, 0.5, -11)
+closeBtn.BackgroundColor3 = Palette.Crimson
 closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-closeBtn.TextScaled = true
+closeBtn.TextSize = 13
 closeBtn.Font = Enum.Font.GothamBold
 closeBtn.Text = "×"
 closeBtn.ZIndex = 93
-closeBtn.Parent = topHeader
-styleCorner(closeBtn, 7)
-styleStroke(closeBtn, Color3.fromRGB(255, 210, 215), 1)
+closeBtn.Parent = headerFrame
+addCorner(closeBtn, 6)
+addStroke(closeBtn, Color3.fromRGB(255, 220, 225), 1)
 
--- زر عائم صغير جداً قابل للسحب
+-- زر عائم صغير قابل للسحب
 local miniBox = Instance.new("TextButton")
 miniBox.Name = "MiniToggleBox"
 miniBox.Size = UDim2.new(0, 44, 0, 44)
-miniBox.Position = UDim2.new(0, 14, 0.42, 0)
-miniBox.BackgroundColor3 = Theme.McGrass
+miniBox.Position = UDim2.new(0, 12, 0.42, 0)
+miniBox.BackgroundColor3 = Palette.Grass
 miniBox.TextColor3 = Color3.fromRGB(255, 255, 255)
-miniBox.TextScaled = true
+miniBox.TextSize = 12
 miniBox.Font = Enum.Font.GothamBold
-miniBox.Text = "⛏\nV2"
+miniBox.Text = "⛏\nV3"
 miniBox.AutoButtonColor = true
 miniBox.ZIndex = 200
 miniBox.Parent = gui
-styleCorner(miniBox, 12)
-styleStroke(miniBox, Theme.McDiamond, 1.5)
+addCorner(miniBox, 12)
+addStroke(miniBox, Palette.Diamond, 1.5)
 
 local lastToggleClock = 0
 local function toggleMainMenu()
@@ -585,53 +576,52 @@ end
 enableSmoothDrag(miniBox, toggleMainMenu)
 enableSmoothDrag(mainFrame, nil)
 
--- شريط التبويبات (5 أقسام مدمجة بألوان وأيقونات)
+-- شريط التبويبات
 local tabBar = Instance.new("Frame")
-tabBar.Size = UDim2.new(1, -12, 0, 26)
-tabBar.Position = UDim2.new(0, 6, 0, 38)
+tabBar.Size = UDim2.new(1, -10, 0, 25)
+tabBar.Position = UDim2.new(0, 5, 0, 39)
 tabBar.BackgroundTransparency = 1
 tabBar.ZIndex = 91
 tabBar.Parent = mainFrame
 
-local function makeTabButton(text, iconKey, accentColor, xScale, wScale)
+local function makeTabButton(shortLabel, accentColor, xScale, wScale)
 	local b = Instance.new("TextButton")
 	b.Size = UDim2.new(wScale, -2, 1, 0)
 	b.Position = UDim2.new(xScale, 1, 0, 0)
-	b.BackgroundColor3 = Theme.BgCard
-	b.TextColor3 = Theme.TextMain
-	b.TextScaled = true
+	b.BackgroundColor3 = Palette.BtnIdle
+	b.TextColor3 = Palette.TextLight
+	b.TextSize = 10
 	b.Font = Enum.Font.GothamBold
-	b.Text = "  " .. text
+	b.Text = shortLabel
 	b.ZIndex = 92
 	b.Parent = tabBar
 	b:SetAttribute("AccentColor", accentColor)
-	styleCorner(b, 8)
-	styleStroke(b, accentColor, 1)
-	addIcon(b, Icons[iconKey], 12, 4)
+	addCorner(b, 7)
+	addStroke(b, accentColor, 1.1)
 	return b
 end
 
-local tabHome = makeTabButton("الرئيسية", "home", Theme.McDiamond, 0, 0.20)
-local tabTroll = makeTabButton("التخريب", "sword", Theme.McCrimson, 0.20, 0.20)
-local tabAnti = makeTabButton("المضادات", "shield", Theme.McGrass, 0.40, 0.20)
-local tabChar = makeTabButton("الشخصية", "rocket", Theme.McAmethyst, 0.60, 0.20)
-local tabExtra = makeTabButton("المزيد 50", "sparkles", Theme.McGold, 0.80, 0.20)
+local tabHome = makeTabButton("الرئيسية", Palette.Diamond, 0, 0.20)
+local tabTroll = makeTabButton("التخريب", Palette.Crimson, 0.20, 0.20)
+local tabAnti = makeTabButton("المضادات", Palette.Grass, 0.40, 0.20)
+local tabChar = makeTabButton("الشخصية", Palette.Amethyst, 0.60, 0.20)
+local tabExtra = makeTabButton("المزيد+", Palette.Gold, 0.80, 0.20)
 
 local contentHolder = Instance.new("Frame")
-contentHolder.Size = UDim2.new(1, -12, 1, -74)
-contentHolder.Position = UDim2.new(0, 6, 0, 68)
-contentHolder.BackgroundColor3 = Theme.BgCard
+contentHolder.Size = UDim2.new(1, -10, 1, -73)
+contentHolder.Position = UDim2.new(0, 5, 0, 68)
+contentHolder.BackgroundColor3 = Palette.PanelBg
 contentHolder.ZIndex = 91
 contentHolder.Parent = mainFrame
-styleCorner(contentHolder, 11)
-styleStroke(contentHolder, Theme.McSlate, 1.2)
+addCorner(contentHolder, 10)
+addStroke(contentHolder, Palette.Dirt, 1.3)
 
 local function makePage(canvasHeight, visible)
 	local sf = Instance.new("ScrollingFrame")
 	sf.Size = UDim2.new(1, 0, 1, 0)
 	sf.CanvasSize = UDim2.new(0, 0, 0, canvasHeight)
 	sf.ScrollBarThickness = 3
-	sf.ScrollBarImageColor3 = Theme.McDiamond
+	sf.ScrollBarImageColor3 = Palette.Diamond
 	sf.BackgroundTransparency = 1
 	sf.Visible = visible or false
 	sf.ZIndex = 92
@@ -640,10 +630,10 @@ local function makePage(canvasHeight, visible)
 end
 
 local pageHome = makePage(360, true)
-local pageTroll = makePage(590, false)
-local pageAnti = makePage(480, false)
-local pageChar = makePage(560, false)
-local pageExtra = makePage(760, false)
+local pageTroll = makePage(635, false)
+local pageAnti = makePage(330, false)
+local pageChar = makePage(350, false)
+local pageExtra = makePage(480, false)
 
 local allPages = { pageHome, pageTroll, pageAnti, pageChar, pageExtra }
 local allTabs = { tabHome, tabTroll, tabAnti, tabChar, tabExtra }
@@ -651,8 +641,8 @@ local allTabs = { tabHome, tabTroll, tabAnti, tabChar, tabExtra }
 local function switchPage(targetPage, activeTab)
 	for _, p in ipairs(allPages) do p.Visible = (p == targetPage) end
 	for _, btn in ipairs(allTabs) do
-		local acc = btn:GetAttribute("AccentColor") or Theme.McDiamond
-		btn.BackgroundColor3 = (btn == activeTab) and acc or Theme.BgCard
+		local acc = btn:GetAttribute("AccentColor") or Palette.Diamond
+		btn.BackgroundColor3 = (btn == activeTab) and acc or Palette.BtnIdle
 	end
 end
 
@@ -663,43 +653,64 @@ tabAnti.MouseButton1Click:Connect(function() switchPage(pageAnti, tabAnti) end)
 tabChar.MouseButton1Click:Connect(function() switchPage(pageChar, tabChar) end)
 tabExtra.MouseButton1Click:Connect(function() switchPage(pageExtra, tabExtra) end)
 
--- أدوات بناء العناصر داخل الصفحات
-local function makeActionButton(parent, label, yPos, iconKey, color, height, onClick)
-	local h = height or 28
+-- أدوات بناء العناصر
+local function makeCleanButton(parent, text, yPos, iconKey, color, height, onClick)
+	local h = height or 25
 	local b = Instance.new("TextButton")
-	b.Size = UDim2.new(1, -16, 0, h)
-	b.Position = UDim2.new(0, 8, 0, yPos)
-	b.BackgroundColor3 = color or Theme.McSlate
-	b.TextColor3 = Color3.fromRGB(255, 255, 255)
-	b.TextScaled = true
+	b.Size = UDim2.new(1, -12, 0, h)
+	b.Position = UDim2.new(0, 6, 0, yPos)
+	b.BackgroundColor3 = color or Palette.BtnIdle
+	b.TextColor3 = Palette.TextLight
+	b.TextSize = 11
+	b.TextXAlignment = Enum.TextXAlignment.Left
 	b.Font = Enum.Font.GothamBold
-	b.Text = "   " .. label
+	b.Text = text
 	b.ZIndex = 93
 	b.Parent = parent
-	styleCorner(b, 8)
-	styleStroke(b, Color3.fromRGB(255, 255, 255), 0.7)
-	addIcon(b, Icons[iconKey] or Icons.sparkles, math.min(16, h - 10), 7)
-	if onClick then b.MouseButton1Click:Connect(onClick) end
+	addCorner(b, 8)
+	addStroke(b, Color3.fromRGB(118, 128, 152), 0.8)
+	addPad(b, 26, 8, 0, 0)
+
+	local icon = Instance.new("ImageLabel")
+	icon.Size = UDim2.new(0, 14, 0, 14)
+	icon.Position = UDim2.new(0, -19, 0.5, -7)
+	icon.BackgroundTransparency = 1
+	icon.Image = Icons[iconKey] or Icons.sparkles
+	icon.ImageColor3 = Color3.fromRGB(255, 255, 255)
+	icon.ZIndex = 94
+	icon.Parent = b
+
+	if onClick then
+		b.MouseButton1Click:Connect(function() onClick(b) end)
+	end
 	return b
 end
 
-local function makeSectionHeader(parent, title, yPos, iconKey, color)
+local function makeSectionBanner(parent, title, yPos, iconKey, bgColor)
 	local bar = Instance.new("Frame")
-	bar.Size = UDim2.new(1, -16, 0, 22)
-	bar.Position = UDim2.new(0, 8, 0, yPos)
-	bar.BackgroundColor3 = color or Theme.McDirt
+	bar.Size = UDim2.new(1, -12, 0, 20)
+	bar.Position = UDim2.new(0, 6, 0, yPos)
+	bar.BackgroundColor3 = bgColor or Palette.Dirt
 	bar.ZIndex = 93
 	bar.Parent = parent
-	styleCorner(bar, 7)
-	addIcon(bar, Icons[iconKey] or Icons.box, 13, 6)
+	addCorner(bar, 7)
+
+	local ic = Instance.new("ImageLabel")
+	ic.Size = UDim2.new(0, 12, 0, 12)
+	ic.Position = UDim2.new(0, 6, 0.5, -6)
+	ic.BackgroundTransparency = 1
+	ic.Image = Icons[iconKey] or Icons.box
+	ic.ImageColor3 = Color3.fromRGB(255, 255, 255)
+	ic.ZIndex = 94
+	ic.Parent = bar
 
 	local lbl = Instance.new("TextLabel")
-	lbl.Size = UDim2.new(1, -26, 1, 0)
-	lbl.Position = UDim2.new(0, 24, 0, 0)
+	lbl.Size = UDim2.new(1, -24, 1, 0)
+	lbl.Position = UDim2.new(0, 22, 0, 0)
 	lbl.BackgroundTransparency = 1
-	lbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+	lbl.TextColor3 = Palette.TextLight
 	lbl.TextXAlignment = Enum.TextXAlignment.Left
-	lbl.TextScaled = true
+	lbl.TextSize = 11
 	lbl.Font = Enum.Font.GothamBold
 	lbl.Text = title
 	lbl.ZIndex = 94
@@ -708,47 +719,46 @@ local function makeSectionHeader(parent, title, yPos, iconKey, color)
 end
 
 -- ==========================================
--- 1) الصفحة الرئيسية + الملاحظات + التحديات
+-- 1) الصفحة الرئيسية
 -- ==========================================
-local devCard = Instance.new("Frame")
-devCard.Size = UDim2.new(1, -16, 0, 34)
-devCard.Position = UDim2.new(0, 8, 0, 8)
-devCard.BackgroundColor3 = Theme.BgInput
-devCard.ZIndex = 93
-devCard.Parent = pageHome
-styleCorner(devCard, 9)
-styleStroke(devCard, Theme.McDiamond, 1)
-addIcon(devCard, Icons.crown, 16, 8)
+local devBox = Instance.new("Frame")
+devBox.Size = UDim2.new(1, -12, 0, 28)
+devBox.Position = UDim2.new(0, 6, 0, 6)
+devBox.BackgroundColor3 = Palette.InputBg
+devBox.ZIndex = 93
+devBox.Parent = pageHome
+addCorner(devBox, 8)
+addStroke(devBox, Palette.Diamond, 1)
 
-local devInfoLabel = Instance.new("TextLabel")
-devInfoLabel.Size = UDim2.new(1, -32, 1, -4)
-devInfoLabel.Position = UDim2.new(0, 28, 0, 2)
-devInfoLabel.BackgroundTransparency = 1
-devInfoLabel.TextColor3 = Theme.TextMain
-devInfoLabel.TextScaled = true
-devInfoLabel.Font = Enum.Font.GothamBold
-devInfoLabel.Text = "المطور محمد | التيك: m1574256"
-devInfoLabel.ZIndex = 94
-devInfoLabel.Parent = devCard
+local devLbl = Instance.new("TextLabel")
+devLbl.Size = UDim2.new(1, -12, 1, 0)
+devLbl.Position = UDim2.new(0, 6, 0, 0)
+devLbl.BackgroundTransparency = 1
+devLbl.TextColor3 = Palette.TextLight
+devLbl.TextSize = 11
+devLbl.Font = Enum.Font.GothamBold
+devLbl.Text = "المطور محمد | التيك: m1574256"
+devLbl.ZIndex = 94
+devLbl.Parent = devBox
 
-local userCard = Instance.new("Frame")
-userCard.Size = UDim2.new(1, -16, 0, 56)
-userCard.Position = UDim2.new(0, 8, 0, 48)
-userCard.BackgroundColor3 = Theme.BgInput
-userCard.ZIndex = 93
-userCard.Parent = pageHome
-styleCorner(userCard, 9)
-styleStroke(userCard, Theme.McGrass, 1)
+local profBox = Instance.new("Frame")
+profBox.Size = UDim2.new(1, -12, 0, 48)
+profBox.Position = UDim2.new(0, 6, 0, 39)
+profBox.BackgroundColor3 = Palette.InputBg
+profBox.ZIndex = 93
+profBox.Parent = pageHome
+addCorner(profBox, 8)
+addStroke(profBox, Palette.Grass, 1)
 
 local avatarImg = Instance.new("ImageLabel")
-avatarImg.Size = UDim2.new(0, 44, 0, 44)
-avatarImg.Position = UDim2.new(0, 6, 0.5, -22)
-avatarImg.BackgroundColor3 = Theme.McSlate
+avatarImg.Size = UDim2.new(0, 38, 0, 38)
+avatarImg.Position = UDim2.new(0, 5, 0.5, -19)
+avatarImg.BackgroundColor3 = Palette.BtnIdle
 avatarImg.Image = ""
 avatarImg.ZIndex = 94
-avatarImg.Parent = userCard
-styleCorner(avatarImg, 9)
-styleStroke(avatarImg, Theme.McGold, 1.2)
+avatarImg.Parent = profBox
+addCorner(avatarImg, 8)
+addStroke(avatarImg, Palette.Gold, 1.1)
 
 task.spawn(function()
 	local ok, content = pcall(function()
@@ -757,116 +767,168 @@ task.spawn(function()
 	if ok and content and avatarImg then avatarImg.Image = content end
 end)
 
-local activeUserName = Instance.new("TextLabel")
-activeUserName.Size = UDim2.new(1, -58, 1, -6)
-activeUserName.Position = UDim2.new(0, 54, 0, 3)
-activeUserName.BackgroundTransparency = 1
-activeUserName.TextXAlignment = Enum.TextXAlignment.Left
-activeUserName.TextColor3 = Theme.TextMain
-activeUserName.TextScaled = true
-activeUserName.Font = Enum.Font.GothamBold
-activeUserName.Text = player.DisplayName .. " (@" .. player.Name .. ")\nرتبتك: " .. state.rank .. " | نقاطك: " .. tostring(state.points)
-activeUserName.ZIndex = 94
-activeUserName.Parent = userCard
+local profLbl = Instance.new("TextLabel")
+profLbl.Size = UDim2.new(1, -52, 1, -4)
+profLbl.Position = UDim2.new(0, 48, 0, 2)
+profLbl.BackgroundTransparency = 1
+profLbl.TextXAlignment = Enum.TextXAlignment.Left
+profLbl.TextColor3 = Palette.TextLight
+profLbl.TextSize = 11
+profLbl.Font = Enum.Font.GothamBold
+profLbl.Text = player.DisplayName .. " (@" .. player.Name .. ")\nالرتبة: " .. state.rank .. " | النقاط: " .. tostring(state.points)
+profLbl.ZIndex = 94
+profLbl.Parent = profBox
 
-local notesCard = Instance.new("Frame")
-notesCard.Size = UDim2.new(1, -16, 0, 118)
-notesCard.Position = UDim2.new(0, 8, 0, 110)
-notesCard.BackgroundColor3 = Theme.BgInput
-notesCard.ZIndex = 93
-notesCard.Parent = pageHome
-styleCorner(notesCard, 9)
-styleStroke(notesCard, Theme.McAmethyst, 1)
+local noteBoxFrame = Instance.new("Frame")
+noteBoxFrame.Size = UDim2.new(1, -12, 0, 102)
+noteBoxFrame.Position = UDim2.new(0, 6, 0, 92)
+noteBoxFrame.BackgroundColor3 = Palette.InputBg
+noteBoxFrame.ZIndex = 93
+noteBoxFrame.Parent = pageHome
+addCorner(noteBoxFrame, 8)
+addStroke(noteBoxFrame, Palette.Amethyst, 1)
 
-local notesHeader = Instance.new("TextLabel")
-notesHeader.Size = UDim2.new(1, -12, 0, 20)
-notesHeader.Position = UDim2.new(0, 6, 0, 4)
-notesHeader.BackgroundTransparency = 1
-notesHeader.TextColor3 = Theme.TextMain
-notesHeader.TextScaled = true
-notesHeader.Font = Enum.Font.GothamBold
-notesHeader.Text = "📝 دفتر ملاحظاتك (0)"
-notesHeader.ZIndex = 94
-notesHeader.Parent = notesCard
+local noteTitleLbl = Instance.new("TextLabel")
+noteTitleLbl.Size = UDim2.new(1, -10, 0, 18)
+noteTitleLbl.Position = UDim2.new(0, 5, 0, 3)
+noteTitleLbl.BackgroundTransparency = 1
+noteTitleLbl.TextColor3 = Palette.TextLight
+noteTitleLbl.TextXAlignment = Enum.TextXAlignment.Left
+noteTitleLbl.TextSize = 11
+noteTitleLbl.Font = Enum.Font.GothamBold
+noteTitleLbl.Text = "الملاحظات (0)"
+noteTitleLbl.ZIndex = 94
+noteTitleLbl.Parent = noteBoxFrame
 
 local noteInput = Instance.new("TextBox")
-noteInput.Size = UDim2.new(1, -12, 0, 40)
-noteInput.Position = UDim2.new(0, 6, 0, 26)
-noteInput.BackgroundColor3 = Theme.BgMain
-noteInput.TextColor3 = Theme.TextMain
+noteInput.Size = UDim2.new(1, -10, 0, 34)
+noteInput.Position = UDim2.new(0, 5, 0, 22)
+noteInput.BackgroundColor3 = Palette.FrameBg
+noteInput.TextColor3 = Palette.TextLight
 noteInput.PlaceholderText = "اكتب ملاحظتك هنا..."
-noteInput.PlaceholderColor3 = Theme.TextSub
-noteInput.TextScaled = true
-noteInput.MultiLine = true
+noteInput.PlaceholderColor3 = Palette.TextMuted
+noteInput.TextSize = 11
+noteInput.TextXAlignment = Enum.TextXAlignment.Left
 noteInput.ClearTextOnFocus = false
 noteInput.Font = Enum.Font.Gotham
 noteInput.Text = ""
 noteInput.ZIndex = 94
-noteInput.Parent = notesCard
-styleCorner(noteInput, 7)
-styleStroke(noteInput, Theme.McSlate, 1)
+noteInput.Parent = noteBoxFrame
+addCorner(noteInput, 6)
+addPad(noteInput, 6, 6, 0, 0)
 
 local sendNoteBtn = Instance.new("TextButton")
-sendNoteBtn.Size = UDim2.new(1, -12, 0, 24)
-sendNoteBtn.Position = UDim2.new(0, 6, 0, 70)
-sendNoteBtn.BackgroundColor3 = Theme.McAmethyst
+sendNoteBtn.Size = UDim2.new(1, -10, 0, 22)
+sendNoteBtn.Position = UDim2.new(0, 5, 0, 60)
+sendNoteBtn.BackgroundColor3 = Palette.Amethyst
 sendNoteBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-sendNoteBtn.TextScaled = true
+sendNoteBtn.TextSize = 11
 sendNoteBtn.Font = Enum.Font.GothamBold
-sendNoteBtn.Text = "إرسال الملاحظة"
+sendNoteBtn.Text = "حفظ الملاحظة"
 sendNoteBtn.ZIndex = 94
-sendNoteBtn.Parent = notesCard
-styleCorner(sendNoteBtn, 7)
+sendNoteBtn.Parent = noteBoxFrame
+addCorner(sendNoteBtn, 6)
 
-local noteStatusLabel = Instance.new("TextLabel")
-noteStatusLabel.Size = UDim2.new(1, -12, 0, 16)
-noteStatusLabel.Position = UDim2.new(0, 6, 0, 96)
-noteStatusLabel.BackgroundTransparency = 1
-noteStatusLabel.TextColor3 = Theme.TextSub
-noteStatusLabel.TextScaled = true
-noteStatusLabel.Font = Enum.Font.GothamSemibold
-noteStatusLabel.Text = "جاهز لحفظ ملاحظاتك"
-noteStatusLabel.ZIndex = 94
-noteStatusLabel.Parent = notesCard
+local noteMsgLbl = Instance.new("TextLabel")
+noteMsgLbl.Size = UDim2.new(1, -10, 0, 15)
+noteMsgLbl.Position = UDim2.new(0, 5, 0, 84)
+noteMsgLbl.BackgroundTransparency = 1
+noteMsgLbl.TextColor3 = Palette.TextMuted
+noteMsgLbl.TextXAlignment = Enum.TextXAlignment.Left
+noteMsgLbl.TextSize = 10
+noteMsgLbl.Font = Enum.Font.GothamSemibold
+noteMsgLbl.Text = "جاهز"
+noteMsgLbl.ZIndex = 94
+noteMsgLbl.Parent = noteBoxFrame
 
 sendNoteBtn.MouseButton1Click:Connect(function()
 	local cleaned = string.match(noteInput.Text or "", "^%s*(.-)%s*$")
 	if not cleaned or cleaned == "" then
-		noteStatusLabel.Text = "اكتب ملاحظة أولاً"
+		noteMsgLbl.Text = "اكتب نصاً أولاً"
 		return
 	end
 	table.insert(state.notes, { author = player.Name, text = cleaned, time = os.date("%H:%M") })
-	notesHeader.Text = "📝 دفتر ملاحظاتك (" .. tostring(#state.notes) .. ")"
-	noteStatusLabel.Text = "تم الحفظ ✓"
+	noteTitleLbl.Text = "الملاحظات (" .. tostring(#state.notes) .. ")"
+	noteMsgLbl.Text = "تم حفظ الملاحظة"
 	noteInput.Text = ""
 end)
 
--- بطاقة التحديات والرتب السريعة في الرئيسية
-local balanceLabel, rankLabel, chal1Label, chal2Label, chal3Label, buyRankBtn, refreshSyncBtn
+makeSectionBanner(pageHome, "التحديات والرتب", 200, "trophy", Palette.Gold)
+
+local balanceLabel = Instance.new("TextLabel")
+balanceLabel.Size = UDim2.new(1, -12, 0, 18)
+balanceLabel.Position = UDim2.new(0, 6, 0, 224)
+balanceLabel.BackgroundTransparency = 1
+balanceLabel.TextColor3 = Palette.Diamond
+balanceLabel.TextXAlignment = Enum.TextXAlignment.Left
+balanceLabel.TextSize = 11
+balanceLabel.Font = Enum.Font.GothamBold
+balanceLabel.ZIndex = 93
+balanceLabel.Parent = pageHome
+
+local rankLabel = Instance.new("TextLabel")
+rankLabel.Size = UDim2.new(1, -12, 0, 18)
+rankLabel.Position = UDim2.new(0, 6, 0, 242)
+rankLabel.BackgroundTransparency = 1
+rankLabel.TextColor3 = Palette.Gold
+rankLabel.TextXAlignment = Enum.TextXAlignment.Left
+rankLabel.TextSize = 11
+rankLabel.Font = Enum.Font.GothamBold
+rankLabel.ZIndex = 93
+rankLabel.Parent = pageHome
+
+local chal1Label = Instance.new("TextLabel")
+chal1Label.Size = UDim2.new(1, -12, 0, 17)
+chal1Label.Position = UDim2.new(0, 6, 0, 260)
+chal1Label.BackgroundTransparency = 1
+chal1Label.TextColor3 = Palette.TextLight
+chal1Label.TextXAlignment = Enum.TextXAlignment.Left
+chal1Label.TextSize = 10
+chal1Label.Font = Enum.Font.GothamSemibold
+chal1Label.ZIndex = 93
+chal1Label.Parent = pageHome
+
+local chal2Label = Instance.new("TextLabel")
+chal2Label.Size = UDim2.new(1, -12, 0, 17)
+chal2Label.Position = UDim2.new(0, 6, 0, 277)
+chal2Label.BackgroundTransparency = 1
+chal2Label.TextColor3 = Palette.TextLight
+chal2Label.TextXAlignment = Enum.TextXAlignment.Left
+chal2Label.TextSize = 10
+chal2Label.Font = Enum.Font.GothamSemibold
+chal2Label.ZIndex = 93
+chal2Label.Parent = pageHome
+
+local chal3Label = Instance.new("TextLabel")
+chal3Label.Size = UDim2.new(1, -12, 0, 17)
+chal3Label.Position = UDim2.new(0, 6, 0, 294)
+chal3Label.BackgroundTransparency = 1
+chal3Label.TextColor3 = Palette.TextLight
+chal3Label.TextXAlignment = Enum.TextXAlignment.Left
+chal3Label.TextSize = 10
+chal3Label.Font = Enum.Font.GothamSemibold
+chal3Label.ZIndex = 93
+chal3Label.Parent = pageHome
+
+local buyRankBtn
 
 local function refreshChallengesUI()
-	activeUserName.Text = player.DisplayName .. " (@" .. player.Name .. ")\nرتبتك: " .. state.rank .. " | نقاطك: " .. tostring(state.points)
-	if balanceLabel then balanceLabel.Text = "💎 الرصيد: " .. tostring(state.points) .. " / 100" end
-	if rankLabel then rankLabel.Text = "👑 الرتبة: " .. state.rank end
-	if chal1Label then
-		local h = math.floor(state.elapsedSeconds / 3600)
-		local m = math.floor((state.elapsedSeconds % 3600) / 60)
-		local s = math.floor(state.elapsedSeconds % 60)
-		chal1Label.Text = string.format("⏱ تحدي 5 ساعات (+50): %02d:%02d:%02d%s", h, m, s, state.challenge1Done and " ✓" or "")
-	end
-	if chal2Label then
-		chal2Label.Text = "🚪 خروج 5 أهداف تحت التخريب (+30): " .. tostring(math.min(state.playersLeftUnderTrollCount, 5)) .. "/5" .. (state.challenge2Done and " ✓" or "")
-	end
-	if chal3Label then
-		local usedCount = 0
-		for _, k in ipairs(requiredTrollModes) do if state.usedTrollModes[k] then usedCount += 1 end end
-		chal3Label.Text = "⚔ تجربة جميع أنماط التخريب (+20): " .. tostring(usedCount) .. "/" .. tostring(#requiredTrollModes) .. (state.challenge3Done and " ✓" or "")
-	end
+	profLbl.Text = player.DisplayName .. " (@" .. player.Name .. ")\nالرتبة: " .. state.rank .. " | النقاط: " .. tostring(state.points)
+	balanceLabel.Text = "رصيد النقاط: " .. tostring(state.points) .. " / 100"
+	rankLabel.Text = "الرتبة الحالية: " .. state.rank
+	local h = math.floor(state.elapsedSeconds / 3600)
+	local m = math.floor((state.elapsedSeconds % 3600) / 60)
+	local s = math.floor(state.elapsedSeconds % 60)
+	chal1Label.Text = string.format("1) البقاء 5 ساعات (+50): %02d:%02d:%02d%s", h, m, s, state.challenge1Done and " [مكتمل]" or "")
+	chal2Label.Text = "2) خروج 5 أهداف تحت التخريب (+30): " .. tostring(math.min(state.playersLeftUnderTrollCount, 5)) .. "/5" .. (state.challenge2Done and " [مكتمل]" or "")
+	local usedCount = 0
+	for _, k in ipairs(requiredTrollModes) do if state.usedTrollModes[k] then usedCount += 1 end end
+	chal3Label.Text = "3) تجربة جميع أنواع التخريب (+20): " .. tostring(usedCount) .. "/" .. tostring(#requiredTrollModes) .. (state.challenge3Done and " [مكتمل]" or "")
 	if buyRankBtn then
 		if state.ownedSamlaawi then
-			buyRankBtn.Text = (state.rank == "صملاوي") and "تبديل الرتبة إلى (عضو)" or "تفعيل رتبة (صملاوي)"
+			buyRankBtn.Text = (state.rank == "صملاوي") and "تبديل الرتبة إلى عضو" or "تفعيل رتبة صملاوي"
 		else
-			buyRankBtn.Text = "شراء رتبة (صملاوي) - 100 نقطة"
+			buyRankBtn.Text = "شراء رتبة صملاوي (100 نقطة)"
 		end
 	end
 	publishSelfRankPresence()
@@ -898,95 +960,118 @@ local function markTrollModeUsed(modeKey)
 	refreshChallengesUI()
 end
 
-makeSectionHeader(pageHome, "التحديات والرتب والمزامنة", 234, "trophy", Theme.McGold)
-balanceLabel = Instance.new("TextLabel")
-balanceLabel.Size = UDim2.new(1, -16, 0, 20)
-balanceLabel.Position = UDim2.new(0, 8, 0, 260)
-balanceLabel.BackgroundTransparency = 1
-balanceLabel.TextColor3 = Theme.McDiamond
-balanceLabel.TextScaled = true
-balanceLabel.Font = Enum.Font.GothamBold
-balanceLabel.ZIndex = 93
-balanceLabel.Parent = pageHome
-
-rankLabel = Instance.new("TextLabel")
-rankLabel.Size = UDim2.new(1, -16, 0, 20)
-rankLabel.Position = UDim2.new(0, 8, 0, 280)
-rankLabel.BackgroundTransparency = 1
-rankLabel.TextColor3 = Theme.McGold
-rankLabel.TextScaled = true
-rankLabel.Font = Enum.Font.GothamBold
-rankLabel.ZIndex = 93
-rankLabel.Parent = pageHome
-
-chal1Label = Instance.new("TextLabel")
-chal1Label.Size = UDim2.new(1, -16, 0, 18)
-chal1Label.Position = UDim2.new(0, 8, 0, 300)
-chal1Label.BackgroundTransparency = 1
-chal1Label.TextColor3 = Theme.TextMain
-chal1Label.TextScaled = true
-chal1Label.Font = Enum.Font.GothamSemibold
-chal1Label.ZIndex = 93
-chal1Label.Parent = pageHome
-
-chal2Label = Instance.new("TextLabel")
-chal2Label.Size = UDim2.new(1, -16, 0, 18)
-chal2Label.Position = UDim2.new(0, 8, 0, 318)
-chal2Label.BackgroundTransparency = 1
-chal2Label.TextColor3 = Theme.TextMain
-chal2Label.TextScaled = true
-chal2Label.Font = Enum.Font.GothamSemibold
-chal2Label.ZIndex = 93
-chal2Label.Parent = pageHome
-
-chal3Label = Instance.new("TextLabel")
-chal3Label.Size = UDim2.new(1, -16, 0, 18)
-chal3Label.Position = UDim2.new(0, 8, 0, 336)
-chal3Label.BackgroundTransparency = 1
-chal3Label.TextColor3 = Theme.TextMain
-chal3Label.TextScaled = true
-chal3Label.Font = Enum.Font.GothamSemibold
-chal3Label.ZIndex = 93
-chal3Label.Parent = pageHome
-
 -- ==========================================
--- 2) صفحة التخريب والـ Bang المحسّن
+-- 2) نظام Target المطوّر + صفحة التخريب
 -- ==========================================
+local targetCard = Instance.new("Frame")
+targetCard.Size = UDim2.new(1, -12, 0, 74)
+targetCard.Position = UDim2.new(0, 6, 0, 6)
+targetCard.BackgroundColor3 = Palette.InputBg
+targetCard.ZIndex = 93
+targetCard.Parent = pageTroll
+addCorner(targetCard, 9)
+addStroke(targetCard, Palette.Diamond, 1.2)
+
+local targetThumb = Instance.new("ImageLabel")
+targetThumb.Size = UDim2.new(0, 42, 0, 42)
+targetThumb.Position = UDim2.new(0, 6, 0, 6)
+targetThumb.BackgroundColor3 = Palette.BtnIdle
+targetThumb.Image = Icons.target
+targetThumb.ZIndex = 94
+targetThumb.Parent = targetCard
+addCorner(targetThumb, 8)
+addStroke(targetThumb, Palette.Gold, 1)
+
 local targetInput = Instance.new("TextBox")
-targetInput.Size = UDim2.new(1, -16, 0, 28)
-targetInput.Position = UDim2.new(0, 8, 0, 8)
-targetInput.BackgroundColor3 = Theme.BgInput
-targetInput.TextColor3 = Theme.TextMain
-targetInput.PlaceholderText = "🔍 اسم اللاعب أو DisplayName أو (random)..."
-targetInput.PlaceholderColor3 = Theme.TextSub
-targetInput.TextScaled = true
+targetInput.Size = UDim2.new(1, -58, 0, 22)
+targetInput.Position = UDim2.new(0, 52, 0, 6)
+targetInput.BackgroundColor3 = Palette.FrameBg
+targetInput.TextColor3 = Palette.TextLight
+targetInput.PlaceholderText = "اكتب اسم اللاعب أو DisplayName..."
+targetInput.PlaceholderColor3 = Palette.TextMuted
+targetInput.TextSize = 11
+targetInput.TextXAlignment = Enum.TextXAlignment.Left
+targetInput.ClearTextOnFocus = false
 targetInput.Font = Enum.Font.GothamBold
 targetInput.Text = ""
-targetInput.ZIndex = 93
-targetInput.Parent = pageTroll
-styleCorner(targetInput, 8)
-styleStroke(targetInput, Theme.McCrimson, 1.1)
+targetInput.ZIndex = 94
+targetInput.Parent = targetCard
+addCorner(targetInput, 6)
+addStroke(targetInput, Palette.Diamond, 0.8)
+addPad(targetInput, 6, 6, 0, 0)
 
 local targetStatus = Instance.new("TextLabel")
-targetStatus.Size = UDim2.new(1, -16, 0, 18)
-targetStatus.Position = UDim2.new(0, 8, 0, 38)
+targetStatus.Size = UDim2.new(1, -58, 0, 18)
+targetStatus.Position = UDim2.new(0, 52, 0, 30)
 targetStatus.BackgroundTransparency = 1
-targetStatus.TextColor3 = Theme.McDiamond
-targetStatus.TextScaled = true
+targetStatus.TextColor3 = Palette.Diamond
+targetStatus.TextXAlignment = Enum.TextXAlignment.Left
+targetStatus.TextSize = 10
 targetStatus.Font = Enum.Font.GothamBold
 targetStatus.Text = "الهدف: غير محدد"
-targetStatus.ZIndex = 93
-targetStatus.Parent = pageTroll
+targetStatus.ZIndex = 94
+targetStatus.Parent = targetCard
 
-local function findPlayer(query)
+-- أزرار التحكم السريعة بالهدف داخل البطاقة
+local cycleBtn = Instance.new("TextButton")
+cycleBtn.Size = UDim2.new(0.42, -4, 0, 20)
+cycleBtn.Position = UDim2.new(0, 6, 0, 51)
+cycleBtn.BackgroundColor3 = Palette.Grass
+cycleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+cycleBtn.TextSize = 10
+cycleBtn.Font = Enum.Font.GothamBold
+cycleBtn.Text = "⏭ اللاعب التالي"
+cycleBtn.ZIndex = 94
+cycleBtn.Parent = targetCard
+addCorner(cycleBtn, 6)
+
+local randBtn = Instance.new("TextButton")
+randBtn.Size = UDim2.new(0.32, -4, 0, 20)
+randBtn.Position = UDim2.new(0.43, 0, 0, 51)
+randBtn.BackgroundColor3 = Palette.Amethyst
+randBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+randBtn.TextSize = 10
+randBtn.Font = Enum.Font.GothamBold
+randBtn.Text = "🎲 عشوائي"
+randBtn.ZIndex = 94
+randBtn.Parent = targetCard
+addCorner(randBtn, 6)
+
+local clearBtn = Instance.new("TextButton")
+clearBtn.Size = UDim2.new(0.24, -4, 0, 20)
+clearBtn.Position = UDim2.new(0.76, 0, 0, 51)
+clearBtn.BackgroundColor3 = Palette.Crimson
+clearBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+clearBtn.TextSize = 10
+clearBtn.Font = Enum.Font.GothamBold
+clearBtn.Text = "مسح"
+clearBtn.ZIndex = 94
+clearBtn.Parent = targetCard
+addCorner(clearBtn, 6)
+
+local function getOtherPlayers()
+	local list = {}
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= player then table.insert(list, plr) end
+	end
+	return list
+end
+
+local function findPlayerSmart(query)
 	query = string.lower(string.match(query or "", "^%s*(.-)%s*$") or "")
 	if query == "" then return nil end
-	if query == "random" then
-		local list = {}
-		for _, plr in ipairs(Players:GetPlayers()) do
-			if plr ~= player then table.insert(list, plr) end
+	if query == "random" or query == "rnd" then
+		local others = getOtherPlayers()
+		return #others > 0 and others[math.random(1, #others)] or nil
+	end
+	-- تطابق يبدأ بالبحث أولاً ثم احتواء جزئي
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= player then
+			if string.sub(string.lower(plr.Name), 1, #query) == query
+				or string.sub(string.lower(plr.DisplayName), 1, #query) == query then
+				return plr
+			end
 		end
-		return #list > 0 and list[math.random(1, #list)] or nil
 	end
 	for _, plr in ipairs(Players:GetPlayers()) do
 		if plr ~= player then
@@ -999,21 +1084,18 @@ local function findPlayer(query)
 	return nil
 end
 
-local function setTargetPlayer(found)
-	state.selectedTarget = found
-	if found then
-		state.targetName = found.Name
-		targetStatus.Text = "الهدف: " .. found.DisplayName .. " (@" .. found.Name .. ")"
-		notify("تم تحديد الهدف", found.DisplayName, "crosshair")
-	else
-		state.targetName = nil
-		targetStatus.Text = "الهدف: غير محدد"
+local function updateTargetAvatar(plr)
+	if not plr then
+		targetThumb.Image = Icons.target
+		return
 	end
+	task.spawn(function()
+		local ok, img = pcall(function()
+			return Players:GetUserThumbnailAsync(plr.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150)
+		end)
+		if ok and img and targetThumb then targetThumb.Image = img end
+	end)
 end
-
-targetInput.FocusLost:Connect(function()
-	setTargetPlayer(findPlayer(targetInput.Text))
-end)
 
 local function getMyHrp()
 	local c = player.Character
@@ -1025,6 +1107,76 @@ local function getTargetHrp()
 	if not t or not t.Character then return nil end
 	return t.Character:FindFirstChild("HumanoidRootPart") or t.Character:FindFirstChild("Head")
 end
+
+local function refreshTargetInfoLabel()
+	local t = state.selectedTarget
+	if not t or not t.Parent then
+		targetStatus.Text = state.targetName and ("الهدف (" .. state.targetName .. ") غادر") or "الهدف: غير محدد"
+		targetStatus.TextColor3 = Palette.Crimson
+		return
+	end
+	local myHrp, tHrp = getMyHrp(), getTargetHrp()
+	local distText = ""
+	if myHrp and tHrp then
+		distText = " | " .. tostring(math.floor((myHrp.Position - tHrp.Position).Magnitude)) .. "m"
+	end
+	targetStatus.Text = t.DisplayName .. " (@" .. t.Name .. ")" .. distText
+	targetStatus.TextColor3 = Palette.Diamond
+end
+
+local function setTargetPlayer(found, syncBoxText)
+	state.selectedTarget = found
+	if found then
+		state.targetName = found.Name
+		if syncBoxText then targetInput.Text = found.Name end
+		updateTargetAvatar(found)
+		refreshTargetInfoLabel()
+		notify("تم تحديد الهدف", found.DisplayName, "crosshair")
+	else
+		state.targetName = nil
+		updateTargetAvatar(nil)
+		targetStatus.Text = "الهدف: غير محدد"
+		targetStatus.TextColor3 = Palette.TextMuted
+	end
+end
+
+targetInput:GetPropertyChangedSignal("Text"):Connect(function()
+	local txt = targetInput.Text
+	if txt == "" then
+		setTargetPlayer(nil, false)
+		return
+	end
+	local found = findPlayerSmart(txt)
+	if found then
+		setTargetPlayer(found, false)
+	else
+		state.selectedTarget = nil
+		targetStatus.Text = "لا يوجد لاعب مطابق لـ: " .. txt
+		targetStatus.TextColor3 = Palette.Gold
+	end
+end)
+
+cycleBtn.MouseButton1Click:Connect(function()
+	local others = getOtherPlayers()
+	if #others == 0 then
+		targetStatus.Text = "لا يوجد لاعبون آخرون في السيرفر"
+		return
+	end
+	state.cycleIndex += 1
+	if state.cycleIndex > #others then state.cycleIndex = 1 end
+	setTargetPlayer(others[state.cycleIndex], true)
+end)
+
+randBtn.MouseButton1Click:Connect(function()
+	local rnd = findPlayerSmart("random")
+	if rnd then setTargetPlayer(rnd, true) end
+end)
+
+clearBtn.MouseButton1Click:Connect(function()
+	targetInput.Text = ""
+	state.mode = "None"
+	setTargetPlayer(nil, false)
+end)
 
 local trollModeButtons = {}
 
@@ -1039,14 +1191,15 @@ local function refreshTrollButtonsText()
 	for modeName, btn in pairs(trollModeButtons) do
 		local baseLabel = btn:GetAttribute("BaseLabel")
 		local active = (state.mode == modeName)
-		btn.BackgroundColor3 = active and Theme.McCrimson or Theme.McSlate
-		btn.Text = "   " .. baseLabel .. (active and " [مفعل]" or "")
+		btn.BackgroundColor3 = active and Palette.Crimson or Palette.BtnIdle
+		btn.Text = baseLabel .. (active and " [مفعل]" or "")
 	end
 end
 
 local function hasValidTarget()
 	if not state.selectedTarget or not state.selectedTarget.Parent then
 		targetStatus.Text = state.targetName and "الهدف غادر السيرفر" or "حدد هدفاً أولاً"
+		targetStatus.TextColor3 = Palette.Crimson
 		return false
 	end
 	return true
@@ -1074,24 +1227,16 @@ local function setExclusiveTrollMode(modeName)
 	refreshTrollButtonsText()
 end
 
-local function makeTrollToggle(baseLabel, yPos, iconKey, modeName)
-	local b = makeActionButton(pageTroll, baseLabel, yPos, iconKey, Theme.McSlate, 26, function()
+local function makeTrollToggle(label, yPos, iconKey, modeName)
+	local b = makeCleanButton(pageTroll, label, yPos, iconKey, Palette.BtnIdle, 24, function()
 		setExclusiveTrollMode(modeName)
 	end)
-	b:SetAttribute("BaseLabel", baseLabel)
+	b:SetAttribute("BaseLabel", label)
 	trollModeButtons[modeName] = b
 	return b
 end
 
-makeActionButton(pageTroll, "اختيار هدف عشوائي", 58, "shuffle" or "dices", Theme.McAmethyst, 25, function()
-	local rnd = findPlayer("random")
-	if rnd then
-		targetInput.Text = rnd.Name
-		setTargetPlayer(rnd)
-	end
-end)
-
-makeActionButton(pageTroll, "أداة النقر لتحديد الهدف (Click Target)", 86, "target", Theme.McGold, 25, function()
+makeCleanButton(pageTroll, "أداة النقر لتحديد الهدف (Click Target)", 86, "target", Palette.Gold, 24, function()
 	local tool = Instance.new("Tool")
 	tool.Name = "MC_TargetTool"
 	tool.RequiresHandle = false
@@ -1103,14 +1248,13 @@ makeActionButton(pageTroll, "أداة النقر لتحديد الهدف (Click 
 		while hit and not hit:FindFirstChild("Humanoid") do hit = hit.Parent end
 		local plr = hit and Players:GetPlayerFromCharacter(hit)
 		if plr and plr ~= player then
-			targetInput.Text = plr.Name
-			setTargetPlayer(plr)
+			setTargetPlayer(plr, true)
 		end
 	end)
-	notify("أداة التحديد", "أضيفت إلى حقيبتك", "target")
+	notify("أداة التحديد", "أضيفت للحقيبة", "target")
 end)
 
-makeActionButton(pageTroll, "انتقال فوري للهدف", 114, "navigation", Theme.McDiamond, 25, function()
+makeCleanButton(pageTroll, "انتقال مباشر للهدف", 113, "navigation", Palette.Diamond, 24, function()
 	if not hasValidTarget() then return end
 	markTrollModeUsed("Teleport")
 	local myHrp, tHrp = getMyHrp(), getTargetHrp()
@@ -1120,22 +1264,22 @@ makeActionButton(pageTroll, "انتقال فوري للهدف", 114, "navigation
 	end
 end)
 
-makeTrollToggle("تطيير الهدف (Smart Fling)", 142, "flame", "FlingTarget")
-makeTrollToggle("بانق خلفي مطوّر (Back Bang)", 170, "zap", "BackBang")
-makeTrollToggle("بانق أمامي مطوّر (Front Bang)", 198, "zap", "FrontBang")
-makeTrollToggle("بانق معكوس (Inverse Bang)", 226, "rotatecw", "InverseBang")
-makeTrollToggle("بانق الوجه (Face Bang)", 254, "user", "FaceBang")
-makeTrollToggle("وضع Suck السلس", 282, "activity", "Suck")
-makeTrollToggle("جلوس فوق الرأس (HeadSit)", 310, "crown", "HeadSit")
-makeTrollToggle("جلوس أمام الوجه (FaceSit)", 338, "eye", "FaceSit")
-makeTrollToggle("التصاق بالهدف (Attach)", 366, "lock", "Attach")
-makeTrollToggle("تحليق فوق الهدف (Above)", 394, "rocket", "Above")
-makeTrollToggle("مراقبة الهدف (Spectate)", 422, "camera", "Spectate")
-makeTrollToggle("ستاند 1 (Aura)", 450, "sparkles", "Stand1")
-makeTrollToggle("ستاند 2 (Left)", 478, "sparkles", "Stand2")
-makeTrollToggle("ستاند 3 (JoJo)", 506, "sparkles", "Stand3")
+makeTrollToggle("تطيير الهدف (Smart Fling)", 140, "flame", "FlingTarget")
+makeTrollToggle("بانق خلفي مطوّر (Back Bang)", 167, "zap", "BackBang")
+makeTrollToggle("بانق أمامي مطوّر (Front Bang)", 194, "zap", "FrontBang")
+makeTrollToggle("بانق معكوس (Inverse Bang)", 221, "rotatecw", "InverseBang")
+makeTrollToggle("بانق الوجه (Face Bang)", 248, "user", "FaceBang")
+makeTrollToggle("وضع Suck السلس", 275, "activity", "Suck")
+makeTrollToggle("جلوس فوق الرأس (HeadSit)", 302, "crown", "HeadSit")
+makeTrollToggle("جلوس أمام الوجه (FaceSit)", 329, "eye", "FaceSit")
+makeTrollToggle("التصاق بالهدف (Attach)", 356, "lock", "Attach")
+makeTrollToggle("تحليق فوق الهدف (Above)", 383, "rocket", "Above")
+makeTrollToggle("مراقبة الهدف (Spectate)", 410, "camera", "Spectate")
+makeTrollToggle("ستاند 1 (Aura)", 437, "sparkles", "Stand1")
+makeTrollToggle("ستاند 2 (Left)", 464, "sparkles", "Stand2")
+makeTrollToggle("ستاند 3 (JoJo)", 491, "sparkles", "Stand3")
 
-makeActionButton(pageTroll, "سرقة حركات الهدف (Steal Anim)", 534, "refreshcw", Theme.McGrass, 25, function()
+makeCleanButton(pageTroll, "سرقة حركات الهدف", 518, "refreshcw", Palette.Grass, 24, function()
 	if not hasValidTarget() then return end
 	local tChar, myChar = state.selectedTarget.Character, player.Character
 	if tChar and myChar and tChar:FindFirstChild("Animate") and myChar:FindFirstChild("Animate") then
@@ -1143,23 +1287,23 @@ makeActionButton(pageTroll, "سرقة حركات الهدف (Steal Anim)", 534, 
 		for _, child in ipairs(tChar.Animate:GetChildren()) do
 			child:Clone().Parent = myChar.Animate
 		end
-		notify("تمت السرقة", "تم نسخ حركات الهدف", "check")
+		notify("تم النسخ", "تم نقل حركات الهدف", "check")
 	end
 end)
 
-makeActionButton(pageTroll, "إيقاف جميع أوضاع التخريب", 562, "unlock", Theme.McCrimson, 25, function()
+makeCleanButton(pageTroll, "إيقاف جميع أوضاع التخريب", 545, "unlock", Palette.Crimson, 24, function()
 	state.mode = "None"
 	resetCameraToSelf()
 	refreshTrollButtonsText()
 end)
 
 -- ==========================================
--- 3) صفحة المضادات الشاملة
+-- 3) صفحة المضادات
 -- ==========================================
 local antiFlagsList = {
 	"antiSit", "antiVoid", "antiDeath", "antiFreeze",
 	"antiBang", "antiAfk", "antiFling", "antiRagdoll",
-	"antiKnockback", "antiDrown", "antiBlind"
+	"antiKnockback", "antiDrown"
 }
 local antiButtonsMap = {}
 local allAntiBtn
@@ -1170,8 +1314,8 @@ local function refreshAllAntiButtonText()
 	for _, flag in ipairs(antiFlagsList) do
 		if not state[flag] then allOn = false break end
 	end
-	allAntiBtn.BackgroundColor3 = allOn and Theme.McGrass or Theme.McGold
-	allAntiBtn.Text = "   تفعيل جميع المضادات (11 درع)" .. (allOn and " [مفعل]" or "")
+	allAntiBtn.BackgroundColor3 = allOn and Palette.Grass or Palette.Gold
+	allAntiBtn.Text = "تفعيل جميع المضادات (10 دروع)" .. (allOn and " [مفعل]" or "")
 end
 
 local function setAntiFlag(flagName, enabled)
@@ -1179,14 +1323,14 @@ local function setAntiFlag(flagName, enabled)
 	local btn = antiButtonsMap[flagName]
 	if btn then
 		local baseTitle = btn:GetAttribute("BaseTitle")
-		btn.BackgroundColor3 = enabled and Theme.McGrass or Theme.McSlate
-		btn.Text = "   " .. baseTitle .. (enabled and " [مفعل]" or "")
+		btn.BackgroundColor3 = enabled and Palette.Grass or Palette.BtnIdle
+		btn.Text = baseTitle .. (enabled and " [مفعل]" or "")
 	end
 	refreshAllAntiButtonText()
 end
 
 local function makeAntiToggle(title, yPos, iconKey, flagName)
-	local b = makeActionButton(pageAnti, title, yPos, iconKey, Theme.McSlate, 26, function()
+	local b = makeCleanButton(pageAnti, title, yPos, iconKey, Palette.BtnIdle, 24, function()
 		local nextVal = not state[flagName]
 		setAntiFlag(flagName, nextVal)
 		if flagName == "antiVoid" and nextVal then
@@ -1198,19 +1342,18 @@ local function makeAntiToggle(title, yPos, iconKey, flagName)
 	antiButtonsMap[flagName] = b
 end
 
-makeAntiToggle("مضاد جلوس (Anti-Sit)", 8, "shieldcheck", "antiSit")
-makeAntiToggle("مضاد فويد (Anti-Void)", 38, "shieldcheck", "antiVoid")
-makeAntiToggle("مضاد موت (Anti-Death)", 68, "shieldcheck", "antiDeath")
-makeAntiToggle("مضاد تجميد (Anti-Freeze)", 98, "shieldcheck", "antiFreeze")
-makeAntiToggle("مضاد بانق مطوّر (Anti-Bang)", 128, "shieldcheck", "antiBang")
-makeAntiToggle("مضاد AFK (Anti-AFK)", 158, "clock", "antiAfk")
-makeAntiToggle("مضاد تطيير (Anti-Fling)", 188, "shield", "antiFling")
-makeAntiToggle("مضاد راقدول (Anti-Ragdoll)", 218, "shield", "antiRagdoll")
-makeAntiToggle("مضاد دفع (Anti-Knockback)", 248, "shield", "antiKnockback")
-makeAntiToggle("مضاد غرق (Anti-Drown)", 278, "shield", "antiDrown")
-makeAntiToggle("مضاد عتمة/ضباب (Anti-Blind)", 308, "eye", "antiBlind")
+makeAntiToggle("مضاد جلوس (Anti-Sit)", 6, "shieldcheck", "antiSit")
+makeAntiToggle("مضاد فويد (Anti-Void)", 33, "shieldcheck", "antiVoid")
+makeAntiToggle("مضاد موت (Anti-Death)", 60, "shieldcheck", "antiDeath")
+makeAntiToggle("مضاد تجميد (Anti-Freeze)", 87, "shieldcheck", "antiFreeze")
+makeAntiToggle("مضاد بانق مطوّر (Anti-Bang)", 114, "shieldcheck", "antiBang")
+makeAntiToggle("مضاد AFK", 141, "clock", "antiAfk")
+makeAntiToggle("مضاد تطيير (Anti-Fling)", 168, "shield", "antiFling")
+makeAntiToggle("مضاد راقدول (Anti-Ragdoll)", 195, "shield", "antiRagdoll")
+makeAntiToggle("مضاد دفع (Anti-Knockback)", 222, "shield", "antiKnockback")
+makeAntiToggle("مضاد غرق (Anti-Drown)", 249, "shield", "antiDrown")
 
-allAntiBtn = makeActionButton(pageAnti, "تفعيل جميع المضادات (11 درع)", 340, "crown", Theme.McGold, 30, function()
+allAntiBtn = makeCleanButton(pageAnti, "تفعيل جميع المضادات (10 دروع)", 278, "crown", Palette.Gold, 28, function()
 	local anyOff = false
 	for _, f in ipairs(antiFlagsList) do
 		if not state[f] then anyOff = true break end
@@ -1243,10 +1386,10 @@ local function cleanupFly()
 	if hum then hum.PlatformStand = false end
 end
 
-local flyBtn = makeActionButton(pageChar, "طيران الشخصية (Fly)", 8, "rocket", Theme.McSlate, 26, function(btn)
+makeCleanButton(pageChar, "طيران الشخصية (Fly)", 6, "rocket", Palette.BtnIdle, 24, function(btn)
 	state.flyEnabled = not state.flyEnabled
-	btn.BackgroundColor3 = state.flyEnabled and Theme.McAmethyst or Theme.McSlate
-	btn.Text = "   طيران الشخصية (Fly)" .. (state.flyEnabled and " [مفعل]" or "")
+	btn.BackgroundColor3 = state.flyEnabled and Palette.Amethyst or Palette.BtnIdle
+	btn.Text = "طيران الشخصية (Fly)" .. (state.flyEnabled and " [مفعل]" or "")
 	if state.flyEnabled then
 		local hrp = getMyHrp()
 		if hrp then
@@ -1271,17 +1414,15 @@ local function restoreCollisions()
 	local char = player.Character
 	if not char then return end
 	for part, oldVal in pairs(savedCanCollide) do
-		if part and part.Parent and part:IsA("BasePart") then
-			part.CanCollide = oldVal
-		end
+		if part and part.Parent and part:IsA("BasePart") then part.CanCollide = oldVal end
 	end
 	savedCanCollide = {}
 end
 
-makeActionButton(pageChar, "اختراق الجدران (Noclip)", 38, "ghost", Theme.McSlate, 26, function(btn)
+makeCleanButton(pageChar, "اختراق الجدران (Noclip)", 33, "ghost", Palette.BtnIdle, 24, function(btn)
 	state.noclipEnabled = not state.noclipEnabled
-	btn.BackgroundColor3 = state.noclipEnabled and Theme.McAmethyst or Theme.McSlate
-	btn.Text = "   اختراق الجدران (Noclip)" .. (state.noclipEnabled and " [مفعل]" or "")
+	btn.BackgroundColor3 = state.noclipEnabled and Palette.Amethyst or Palette.BtnIdle
+	btn.Text = "اختراق الجدران (Noclip)" .. (state.noclipEnabled and " [مفعل]" or "")
 	if state.noclipEnabled then
 		savedCanCollide = {}
 		local char = player.Character
@@ -1295,84 +1436,82 @@ makeActionButton(pageChar, "اختراق الجدران (Noclip)", 38, "ghost", 
 	end
 end)
 
-local function makeQuickStatControl(labelText, yPos, minV, maxV, currentGetter, currentSetter)
+local function makeStatStepper(labelText, yPos, minV, maxV, defaultV, getter, setter)
 	local row = Instance.new("Frame")
-	row.Size = UDim2.new(1, -16, 0, 28)
-	row.Position = UDim2.new(0, 8, 0, yPos)
-	row.BackgroundColor3 = Theme.BgInput
+	row.Size = UDim2.new(1, -12, 0, 25)
+	row.Position = UDim2.new(0, 6, 0, yPos)
+	row.BackgroundColor3 = Palette.InputBg
 	row.ZIndex = 93
 	row.Parent = pageChar
-	styleCorner(row, 8)
-	styleStroke(row, Theme.McSlate, 1)
+	addCorner(row, 7)
+	addStroke(row, Palette.Dirt, 1)
 
 	local lbl = Instance.new("TextLabel")
-	lbl.Size = UDim2.new(0.54, -8, 1, 0)
-	lbl.Position = UDim2.new(0, 8, 0, 0)
+	lbl.Size = UDim2.new(0.56, -6, 1, 0)
+	lbl.Position = UDim2.new(0, 6, 0, 0)
 	lbl.BackgroundTransparency = 1
-	lbl.TextColor3 = Theme.TextMain
+	lbl.TextColor3 = Palette.TextLight
 	lbl.TextXAlignment = Enum.TextXAlignment.Left
-	lbl.TextScaled = true
+	lbl.TextSize = 11
 	lbl.Font = Enum.Font.GothamBold
-	lbl.Text = labelText .. ": " .. tostring(currentGetter())
+	lbl.Text = labelText .. ": " .. tostring(getter())
 	lbl.ZIndex = 94
 	lbl.Parent = row
 
-	local minusBtn = Instance.new("TextButton")
-	minusBtn.Size = UDim2.new(0.18, -2, 0.8, 0)
-	minusBtn.Position = UDim2.new(0.56, 0, 0.1, 0)
-	minusBtn.BackgroundColor3 = Theme.McCrimson
-	minusBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-	minusBtn.TextScaled = true
-	minusBtn.Font = Enum.Font.GothamBold
-	minusBtn.Text = "-"
-	minusBtn.ZIndex = 94
-	minusBtn.Parent = row
-	styleCorner(minusBtn, 6)
+	local minusB = Instance.new("TextButton")
+	minusB.Size = UDim2.new(0.13, -2, 0.78, 0)
+	minusB.Position = UDim2.new(0.58, 0, 0.11, 0)
+	minusB.BackgroundColor3 = Palette.Crimson
+	minusB.TextColor3 = Color3.fromRGB(255, 255, 255)
+	minusB.TextSize = 12
+	minusB.Font = Enum.Font.GothamBold
+	minusB.Text = "-"
+	minusB.ZIndex = 94
+	minusB.Parent = row
+	addCorner(minusB, 5)
 
-	local plusBtn = Instance.new("TextButton")
-	plusBtn.Size = UDim2.new(0.18, -2, 0.8, 0)
-	plusBtn.Position = UDim2.new(0.75, 0, 0.1, 0)
-	plusBtn.BackgroundColor3 = Theme.McGrass
-	plusBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-	plusBtn.TextScaled = true
-	plusBtn.Font = Enum.Font.GothamBold
-	plusBtn.Text = "+"
-	plusBtn.ZIndex = 94
-	plusBtn.Parent = row
-	styleCorner(plusBtn, 6)
+	local plusB = Instance.new("TextButton")
+	plusB.Size = UDim2.new(0.13, -2, 0.78, 0)
+	plusB.Position = UDim2.new(0.72, 0, 0.11, 0)
+	plusB.BackgroundColor3 = Palette.Grass
+	plusB.TextColor3 = Color3.fromRGB(255, 255, 255)
+	plusB.TextSize = 12
+	plusB.Font = Enum.Font.GothamBold
+	plusB.Text = "+"
+	plusB.ZIndex = 94
+	plusB.Parent = row
+	addCorner(plusB, 5)
 
-	local resetBtn = Instance.new("TextButton")
-	resetBtn.Size = UDim2.new(0.07, 0, 0.8, 0)
-	resetBtn.Position = UDim2.new(0.93, 0, 0.1, 0)
-	resetBtn.BackgroundColor3 = Theme.McSlate
-	resetBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-	resetBtn.TextScaled = true
-	resetBtn.Font = Enum.Font.GothamBold
-	resetBtn.Text = "↺"
-	resetBtn.ZIndex = 94
-	resetBtn.Parent = row
-	styleCorner(resetBtn, 6)
+	local rstB = Instance.new("TextButton")
+	rstB.Size = UDim2.new(0.13, 0, 0.78, 0)
+	rstB.Position = UDim2.new(0.86, 0, 0.11, 0)
+	rstB.BackgroundColor3 = Palette.BtnIdle
+	rstB.TextColor3 = Color3.fromRGB(255, 255, 255)
+	rstB.TextSize = 10
+	rstB.Font = Enum.Font.GothamBold
+	rstB.Text = "↺"
+	rstB.ZIndex = 94
+	rstB.Parent = row
+	addCorner(rstB, 5)
 
-	local function refresh(val)
-		local clamped = math.clamp(val, minV, maxV)
-		currentSetter(clamped)
-		lbl.Text = labelText .. ": " .. tostring(clamped)
+	local function setVal(v)
+		local c = math.clamp(v, minV, maxV)
+		setter(c)
+		lbl.Text = labelText .. ": " .. tostring(c)
 	end
 
-	minusBtn.MouseButton1Click:Connect(function() refresh(currentGetter() - 15) end)
-	plusBtn.MouseButton1Click:Connect(function() refresh(currentGetter() + 15) end)
-	resetBtn.MouseButton1Click:Connect(function()
-		if labelText:find("مشي") then refresh(16)
-		elseif labelText:find("قفز") then refresh(50)
-		else refresh(70) end
-	end)
+	minusB.MouseButton1Click:Connect(function() setVal(getter() - 15) end)
+	plusB.MouseButton1Click:Connect(function() setVal(getter() + 15) end)
+	rstB.MouseButton1Click:Connect(function() setVal(defaultV) end)
 end
 
-makeQuickStatControl("السرعة", 68, 8, 300, function() return state.walkSpeed end, function(v) state.walkSpeed = v end)
-makeQuickStatControl("القفز", 100, 16, 350, function() return state.jumpPower end, function(v) state.jumpPower = v end)
-makeQuickStatControl("الطيران", 132, 15, 350, function() return state.flySpeed end, function(v) state.flySpeed = v end)
+makeStatStepper("السرعة", 62, 8, 300, 16, function() return state.walkSpeed end, function(v) state.walkSpeed = v end)
+makeStatStepper("القفز", 91, 16, 350, 50, function() return state.jumpPower end, function(v) state.jumpPower = v end)
+makeStatStepper("الطيران", 120, 15, 350, 70, function() return state.flySpeed end, function(v) state.flySpeed = v end)
 
-local animPresets = {
+makeSectionBanner(pageChar, "حزم حركات الشخصية", 151, "user", Palette.Amethyst)
+
+local animPacks = {
 	{ name = "Zombie", ids = { idle1="3489171152", idle2="3489171152", walk="3489174223", run="3489173414", jump="616161997", climb="616156119", fall="616157476" } },
 	{ name = "Ninja", ids = { idle1="656117400", idle2="656118341", walk="656121766", run="656118852", jump="656117878", climb="656114359", fall="656115606" } },
 	{ name = "Pirate", ids = { idle1="750781874", idle2="750782770", walk="750785693", run="750783738", jump="750782230", climb="750779899", fall="750780242" } },
@@ -1381,40 +1520,35 @@ local animPresets = {
 	{ name = "Princess", ids = { idle1="941003647", idle2="941013098", walk="941028902", run="941015281", jump="941008832", climb="940996062", fall="941000007" } },
 }
 
-local function applyAnimPack(pack)
-	local char = player.Character
-	local anim = char and char:FindFirstChild("Animate")
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if anim and hum then
-		anim.Disabled = true
-		pcall(function()
-			anim.idle.Animation1.AnimationId = "rbxassetid://" .. pack.ids.idle1
-			anim.idle.Animation2.AnimationId = "rbxassetid://" .. pack.ids.idle2
-			anim.walk.WalkAnim.AnimationId = "rbxassetid://" .. pack.ids.walk
-			anim.run.RunAnim.AnimationId = "rbxassetid://" .. pack.ids.run
-			anim.jump.JumpAnim.AnimationId = "rbxassetid://" .. pack.ids.jump
-			anim.climb.ClimbAnim.AnimationId = "rbxassetid://" .. pack.ids.climb
-			anim.fall.FallAnim.AnimationId = "rbxassetid://" .. pack.ids.fall
-		end)
-		hum:ChangeState(Enum.HumanoidStateType.Jumping)
-		anim.Disabled = false
-		notify("حركة الشخصية", "تم تطبيق حزمة " .. pack.name, "user")
-	end
-end
-
-makeSectionHeader(pageChar, "حزم حركات الشخصية", 166, "user", Theme.McAmethyst)
-for i, pack in ipairs(animPresets) do
-	makeActionButton(pageChar, "حركة " .. pack.name, 192 + (i - 1) * 28, "play", Theme.McSlate, 25, function()
-		applyAnimPack(pack)
+for i, pack in ipairs(animPacks) do
+	makeCleanButton(pageChar, "حركة " .. pack.name, 175 + (i - 1) * 26, "play", Palette.BtnIdle, 23, function()
+		local char = player.Character
+		local anim = char and char:FindFirstChild("Animate")
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if anim and hum then
+			anim.Disabled = true
+			pcall(function()
+				anim.idle.Animation1.AnimationId = "rbxassetid://" .. pack.ids.idle1
+				anim.idle.Animation2.AnimationId = "rbxassetid://" .. pack.ids.idle2
+				anim.walk.WalkAnim.AnimationId = "rbxassetid://" .. pack.ids.walk
+				anim.run.RunAnim.AnimationId = "rbxassetid://" .. pack.ids.run
+				anim.jump.JumpAnim.AnimationId = "rbxassetid://" .. pack.ids.jump
+				anim.climb.ClimbAnim.AnimationId = "rbxassetid://" .. pack.ids.climb
+				anim.fall.FallAnim.AnimationId = "rbxassetid://" .. pack.ids.fall
+			end)
+			hum:ChangeState(Enum.HumanoidStateType.Jumping)
+			anim.Disabled = false
+			notify("تم التطبيق", "حركة " .. pack.name, "user")
+		end
 	end)
 end
 
 -- ==========================================
--- 5) تبويب المزيد (أدوات، بصرية، سيرفر، سكربتات إضافية = 50+ ميزة)
+-- 5) تبويب المزيد+
 -- ==========================================
-makeSectionHeader(pageExtra, "الرتب والمزامنة والأدوات المتقدمة", 8, "gem", Theme.McGold)
+makeSectionBanner(pageExtra, "الرتبة والمزامنة", 6, "gem", Palette.Gold)
 
-buyRankBtn = makeActionButton(pageExtra, "شراء رتبة (صملاوي) - 100 نقطة", 34, "crown", Theme.McGold, 26, function()
+buyRankBtn = makeCleanButton(pageExtra, "شراء رتبة صملاوي (100 نقطة)", 30, "crown", Palette.Gold, 24, function()
 	if state.ownedSamlaawi then
 		state.rank = (state.rank == "صملاوي") and "عضو" or "صملاوي"
 		saveProgress()
@@ -1429,43 +1563,44 @@ buyRankBtn = makeActionButton(pageExtra, "شراء رتبة (صملاوي) - 100
 		saveProgress()
 		refreshChallengesUI()
 		syncScriptUsersWithNetwork()
-		notify("مبروك!", "تمت ترقيتك إلى رتبة صملاوي", "crown")
+		notify("مبروك!", "أصبحت رتبتك صملاوي", "crown")
 	else
-		notify("نقاط غير كافية", "تحتاج " .. tostring(100 - state.points) .. " نقطة إضافية", "coins")
+		notify("نقاط غير كافية", "باقي " .. tostring(100 - state.points) .. " نقطة", "coins")
 	end
 end)
 
-refreshSyncBtn = makeActionButton(pageExtra, "تحديث مزامنة الرتب", 64, "refreshcw", Theme.McDiamond, 25, function()
+makeCleanButton(pageExtra, "تحديث مزامنة الرتب", 58, "refreshcw", Palette.Diamond, 23, function()
 	syncScriptUsersWithNetwork()
 end)
 
 syncStatusLabel = Instance.new("TextLabel")
-syncStatusLabel.Size = UDim2.new(1, -16, 0, 18)
-syncStatusLabel.Position = UDim2.new(0, 8, 0, 92)
+syncStatusLabel.Size = UDim2.new(1, -12, 0, 16)
+syncStatusLabel.Position = UDim2.new(0, 6, 0, 84)
 syncStatusLabel.BackgroundTransparency = 1
-syncStatusLabel.TextColor3 = Theme.TextSub
-syncStatusLabel.TextScaled = true
+syncStatusLabel.TextColor3 = Palette.TextMuted
+syncStatusLabel.TextXAlignment = Enum.TextXAlignment.Left
+syncStatusLabel.TextSize = 10
 syncStatusLabel.Font = Enum.Font.GothamSemibold
 syncStatusLabel.Text = syncStatusText
 syncStatusLabel.ZIndex = 93
 syncStatusLabel.Parent = pageExtra
 
 local extraToggles = {
-	{ label = "قفز لا نهائي (Infinite Jump)", icon = "rocket", col = Theme.McDiamond, key = "infiniteJump" },
-	{ label = "دوران سريع (Spin)", icon = "rotatecw", col = Theme.McAmethyst, key = "spinEnabled" },
-	{ label = "Fake Lag (تقطيع حركة)", icon = "wifi", col = Theme.McSlate, key = "fakeLagEnabled" },
-	{ label = "تطيير باللمس (Touch Fling)", icon = "flame", col = Theme.McCrimson, key = "touchFlingEnabled" },
-	{ label = "هالة تطيير (Fling Aura)", icon = "swords", col = Theme.McCrimson, key = "flingAuraEnabled" },
-	{ label = "توسيع المجال (FOV 95)", icon = "eye", col = Theme.McDiamond, key = "fovEnabled" },
-	{ label = "إضاءة كاملة (FullBright)", icon = "sun", col = Theme.McGold, key = "fullBright" },
-	{ label = "إزالة الضباب (No Fog)", icon = "moon", col = Theme.McSlate, key = "noFog" },
-	{ label = "كشف اللاعبين (Player ESP)", icon = "users", col = Theme.McGrass, key = "espEnabled" },
-	{ label = "تضخيم الضربات (Hitboxes)", icon = "box", col = Theme.McAmethyst, key = "hitboxesEnabled" },
-	{ label = "نقل بالنقر (Click TP)", icon = "navigation", col = Theme.McDiamond, key = "clickTpEnabled" },
+	{ label = "قفز لا نهائي (Infinite Jump)", icon = "rocket", col = Palette.Diamond, key = "infiniteJump" },
+	{ label = "دوران سريع (Spin)", icon = "rotatecw", col = Palette.Amethyst, key = "spinEnabled" },
+	{ label = "Fake Lag (تقطيع حركة)", icon = "wifi", col = Palette.BtnIdle, key = "fakeLagEnabled" },
+	{ label = "تطيير باللمس (Touch Fling)", icon = "flame", col = Palette.Crimson, key = "touchFlingEnabled" },
+	{ label = "هالة تطيير (Fling Aura)", icon = "swords", col = Palette.Crimson, key = "flingAuraEnabled" },
+	{ label = "توسيع المجال (FOV 92)", icon = "eye", col = Palette.Diamond, key = "fovEnabled" },
+	{ label = "إضاءة كاملة (FullBright)", icon = "sun", col = Palette.Gold, key = "fullBright" },
+	{ label = "إزالة الضباب (No Fog)", icon = "moon", col = Palette.BtnIdle, key = "noFog" },
+	{ label = "كشف اللاعبين (Player ESP)", icon = "users", col = Palette.Grass, key = "espEnabled" },
+	{ label = "تضخيم الضربات (Hitboxes)", icon = "box", col = Palette.Amethyst, key = "hitboxesEnabled" },
+	{ label = "نقل بالنقر (Click TP)", icon = "navigation", col = Palette.Diamond, key = "clickTpEnabled" },
 }
 
 for idx, item in ipairs(extraToggles) do
-	makeActionButton(pageExtra, item.label, 114 + (idx - 1) * 28, item.icon, item.col, 25, function(btn)
+	makeCleanButton(pageExtra, item.label, 104 + (idx - 1) * 25, item.icon, item.col, 23, function(btn)
 		state[item.key] = not state[item.key]
 		if item.key == "fovEnabled" then
 			workspace.CurrentCamera.FieldOfView = state.fovEnabled and state.fovValue or 70
@@ -1475,22 +1610,22 @@ for idx, item in ipairs(extraToggles) do
 		elseif item.key == "noFog" then
 			Lighting.FogEnd = state.noFog and 100000 or 1000
 		end
-		btn.Text = "   " .. item.label .. (state[item.key] and " [مفعل]" or "")
+		btn.Text = item.label .. (state[item.key] and " [مفعل]" or "")
 	end)
 end
 
-local yUtilityStart = 114 + (#extraToggles * 28) + 4
-makeSectionHeader(pageExtra, "نقاط الحفظ والسيرفر والأدوات", yUtilityStart, "terminal", Theme.McGrass)
+local yTools = 104 + (#extraToggles * 25) + 4
+makeSectionBanner(pageExtra, "أدوات السيرفر والانتقال", yTools, "terminal", Palette.Grass)
 
-makeActionButton(pageExtra, "حفظ نقطة انتقال (Checkpoint)", yUtilityStart + 26, "lock", Theme.McGrass, 25, function()
+makeCleanButton(pageExtra, "حفظ نقطة انتقال", yTools + 24, "lock", Palette.Grass, 23, function()
 	local hrp = getMyHrp()
 	if hrp then
 		state.savedCheckpoint = hrp.CFrame
-		notify("تم الحفظ", "تم حفظ موقعك الحالي", "check")
+		notify("تم الحفظ", "تم حفظ موقعك", "check")
 	end
 end)
 
-makeActionButton(pageExtra, "العودة لنقطة الحفظ", yUtilityStart + 54, "unlock", Theme.McDiamond, 25, function()
+makeCleanButton(pageExtra, "العودة لنقطة الحفظ", yTools + 49, "unlock", Palette.Diamond, 23, function()
 	local hrp = getMyHrp()
 	if hrp and state.savedCheckpoint then
 		hrp.AssemblyLinearVelocity = Vector3.zero
@@ -1498,11 +1633,11 @@ makeActionButton(pageExtra, "العودة لنقطة الحفظ", yUtilityStart 
 	end
 end)
 
-makeActionButton(pageExtra, "إعادة دخول السيرفر (Rejoin)", yUtilityStart + 82, "refreshcw", Theme.McGold, 25, function()
+makeCleanButton(pageExtra, "إعادة دخول السيرفر (Rejoin)", yTools + 74, "refreshcw", Palette.Gold, 23, function()
 	TeleportService:Teleport(game.PlaceId, player)
 end)
 
-makeActionButton(pageExtra, "تبديل سيرفر عشوائي (Server Hop)", yUtilityStart + 110, "globe", Theme.McAmethyst, 25, function()
+makeCleanButton(pageExtra, "تبديل سيرفر عشوائي (Server Hop)", yTools + 99, "globe", Palette.Amethyst, 23, function()
 	task.spawn(function()
 		local ok, res = pcall(function()
 			return HttpService:JSONDecode(game:HttpGetAsync("https://games.roblox.com/v1/games/" .. tostring(game.PlaceId) .. "/servers/Public?sortOrder=Asc&limit=100"))
@@ -1510,9 +1645,7 @@ makeActionButton(pageExtra, "تبديل سيرفر عشوائي (Server Hop)", y
 		if ok and res and type(res.data) == "table" then
 			local servers = {}
 			for _, s in ipairs(res.data) do
-				if s.playing < s.maxPlayers and s.id ~= game.JobId then
-					table.insert(servers, s.id)
-				end
+				if s.playing < s.maxPlayers and s.id ~= game.JobId then table.insert(servers, s.id) end
 			end
 			if #servers > 0 then
 				TeleportService:TeleportToPlaceInstance(game.PlaceId, servers[math.random(1, #servers)], player)
@@ -1521,7 +1654,7 @@ makeActionButton(pageExtra, "تبديل سيرفر عشوائي (Server Hop)", y
 	end)
 end)
 
-makeActionButton(pageExtra, "إعادة إحياء فورية في المكان", yUtilityStart + 138, "activity", Theme.McCrimson, 25, function()
+makeCleanButton(pageExtra, "إعادة إحياء في نفس المكان", yTools + 124, "activity", Palette.Crimson, 23, function()
 	local char = player.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -1532,21 +1665,17 @@ makeActionButton(pageExtra, "إعادة إحياء فورية في المكان"
 	end
 end)
 
-makeActionButton(pageExtra, "تشغيل Infinite Yield", yUtilityStart + 166, "terminal", Theme.McSlate, 25, function()
-	pcall(function()
-		loadstring(game:HttpGet("https://raw.githubusercontent.com/EdgeIY/infiniteyield/master/source"))()
-	end)
+makeCleanButton(pageExtra, "تشغيل Infinite Yield", yTools + 149, "terminal", Palette.BtnIdle, 23, function()
+	pcall(function() loadstring(game:HttpGet("https://raw.githubusercontent.com/EdgeIY/infiniteyield/master/source"))() end)
 end)
 
-makeActionButton(pageExtra, "تشغيل Emotes Hub", yUtilityStart + 194, "music", Theme.McSlate, 25, function()
-	pcall(function()
-		loadstring(game:HttpGet("https://raw.githubusercontent.com/7yd7/Hub/refs/heads/Branch/GUIS/Emotes.lua"))()
-	end)
+makeCleanButton(pageExtra, "تشغيل Emotes Hub", yTools + 174, "music", Palette.BtnIdle, 23, function()
+	pcall(function() loadstring(game:HttpGet("https://raw.githubusercontent.com/7yd7/Hub/refs/heads/Branch/GUIS/Emotes.lua"))() end)
 end)
 
-pageExtra.CanvasSize = UDim2.new(0, 0, 0, yUtilityStart + 232)
+pageExtra.CanvasSize = UDim2.new(0, 0, 0, yTools + 206)
 
--- دعم القفز اللانهائي والنقر للانتقال
+-- أحداث الإدخال والـ ESP
 UserInputService.JumpRequest:Connect(function()
 	if state.infiniteJump then
 		local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
@@ -1554,8 +1683,8 @@ UserInputService.JumpRequest:Connect(function()
 	end
 end)
 
-UserInputService.InputBegan:Connect(function(input, gameProcessed)
-	if gameProcessed then return end
+UserInputService.InputBegan:Connect(function(input, gp)
+	if gp then return end
 	if state.clickTpEnabled and input.UserInputType == Enum.UserInputType.MouseButton1 then
 		local mouse = player:GetMouse()
 		local hrp = getMyHrp()
@@ -1566,7 +1695,6 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
 	end
 end)
 
--- تحديث ESP و Hitboxes
 local function updateVisualAssists()
 	espFolder:ClearAllChildren()
 	for _, plr in ipairs(Players:GetPlayers()) do
@@ -1576,23 +1704,23 @@ local function updateVisualAssists()
 			if hrp and head then
 				if state.espEnabled then
 					local bbg = Instance.new("BillboardGui")
-					bbg.Size = UDim2.new(0, 120, 0, 22)
-					bbg.StudsOffset = Vector3.new(0, 2.5, 0)
+					bbg.Size = UDim2.new(0, 110, 0, 20)
+					bbg.StudsOffset = Vector3.new(0, 2.4, 0)
 					bbg.AlwaysOnTop = true
 					bbg.Adornee = head
 					bbg.Parent = espFolder
 
 					local lbl = Instance.new("TextLabel")
 					lbl.Size = UDim2.new(1, 0, 1, 0)
-					lbl.BackgroundColor3 = Color3.fromRGB(15, 18, 28)
+					lbl.BackgroundColor3 = Palette.FrameBg
 					lbl.BackgroundTransparency = 0.25
-					lbl.TextColor3 = Theme.McDiamond
-					lbl.TextScaled = true
+					lbl.TextColor3 = Palette.Diamond
+					lbl.TextSize = 11
 					lbl.Font = Enum.Font.GothamBold
 					local dist = math.floor((hrp.Position - (getMyHrp() and getMyHrp().Position or hrp.Position)).Magnitude)
 					lbl.Text = plr.DisplayName .. " [" .. tostring(dist) .. "m]"
 					lbl.Parent = bbg
-					styleCorner(lbl, 6)
+					addCorner(lbl, 6)
 				end
 				if state.hitboxesEnabled then
 					hrp.Size = Vector3.new(7, 7, 7)
@@ -1618,7 +1746,7 @@ player.CharacterAdded:Connect(function()
 end)
 
 -- ==========================================
--- الحلقات الرئيسية المحسّنة (الفيزياء، المضادات، Bang، Fling)
+-- الحلقات الرئيسية
 -- ==========================================
 RunService.Stepped:Connect(function()
 	if state.noclipEnabled and player.Character then
@@ -1667,25 +1795,23 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 
 	uiTimerAccum += dt
-	if uiTimerAccum >= 1 then
+	if uiTimerAccum >= 0.5 then
 		uiTimerAccum = 0
+		if pageTroll.Visible and state.selectedTarget then
+			refreshTargetInfoLabel()
+		end
 		updateAllScriptUserTags()
-		if state.espEnabled or state.hitboxesEnabled then
-			updateVisualAssists()
-		end
-		if pageHome.Visible then
-			refreshChallengesUI()
-		end
+		if state.espEnabled or state.hitboxesEnabled then updateVisualAssists() end
+		if pageHome.Visible then refreshChallengesUI() end
 	end
 
 	if state.mode ~= "None" and (not state.selectedTarget or not state.selectedTarget.Parent) then
-		local wasActive = true
 		state.selectedTarget = nil
 		state.mode = "None"
 		resetCameraToSelf()
 		refreshTrollButtonsText()
-		targetStatus.Text = state.targetName and "الهدف غادر" or "الهدف: غير محدد"
-		if wasActive and state.targetName then
+		refreshTargetInfoLabel()
+		if state.targetName then
 			state.playersLeftUnderTrollCount += 1
 			if not state.challenge2Done and state.playersLeftUnderTrollCount >= 5 then
 				state.challenge2Done = true
@@ -1732,9 +1858,7 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 
 	if state.antiKnockback and hrp and state.mode == "None" then
-		if hrp.AssemblyLinearVelocity.Magnitude > 95 then
-			hrp.AssemblyLinearVelocity = Vector3.zero
-		end
+		if hrp.AssemblyLinearVelocity.Magnitude > 95 then hrp.AssemblyLinearVelocity = Vector3.zero end
 	end
 
 	if state.antiDrown and hum then
@@ -1776,11 +1900,11 @@ RunService.RenderStepped:Connect(function(dt)
 		hrp.Anchored = false
 	end
 
-	-- أنماط التخريب والـ Bang المحسّنة
+	-- أوضاع التخريب والـ Bang
 	local tHrp = getTargetHrp()
 	if hrp and tHrp and state.mode ~= "None" and state.mode ~= "Spectate" then
 		state.bangPhase += dt * 16
-		local pulse = (math.sin(state.bangPhase) + 1) * 0.5 -- قيمة ناعمة بين 0 و 1
+		local pulse = (math.sin(state.bangPhase) + 1) * 0.5
 
 		if state.mode == "FlingTarget" then
 			state.flingPhase += dt * 30
@@ -1863,7 +1987,7 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 	end
 
-	-- طيران الشخصية
+	-- الطيران
 	if state.flyEnabled and hrp and hum and cam then
 		hum.PlatformStand = true
 		local move = Vector3.zero
