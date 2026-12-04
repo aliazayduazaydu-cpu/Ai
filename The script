@@ -1,2509 +1,1658 @@
+--[[
+	ALAWI PANEL v4.0
+	Advanced Luau Environment
+	Developer: مطور علاوي
+
+	Executor LocalScript. Place or execute as a LocalScript.
+	[EXECUTOR] marks the only functions that need executor APIs (setclipboard).
+	If those APIs are missing, the panel shows the text instead of failing.
+	This panel does not target, attach to, or affect other players.
+]]
+
+--------------------------------------------------------------------
+-- SERVICES
+--------------------------------------------------------------------
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
 local VirtualUser = game:GetService("VirtualUser")
 local MarketplaceService = game:GetService("MarketplaceService")
+local Lighting = game:GetService("Lighting")
+local HttpService = game:GetService("HttpService")
+local TeleportService = game:GetService("TeleportService")
+local Stats = game:GetService("Stats")
 
-local function safeCall(fn)
-	local ok, err = pcall(fn)
+local env = (type(getgenv) == "function" and getgenv()) or _G
+local startClock = os.clock()
+local CONNS = {}
+local cleanupHooks = {}
+
+local function safe(fn, ...)
+	local ok, err = pcall(fn, ...)
 	if not ok then
-		warn("MQ7Hub:", tostring(err))
+		warn("[ALAWI PANEL] " .. tostring(err))
 	end
+	return ok
+end
+
+-- Stop a previous run before this one starts
+if env.ALAWI_PANEL_CLEANUP then
+	safe(env.ALAWI_PANEL_CLEANUP)
 end
 
 local player = Players.LocalPlayer
-if not player then
-	repeat
-		task.wait(0.1)
-		player = Players.LocalPlayer
-	until player
+while not player do
+	task.wait()
+	player = Players.LocalPlayer
+end
+local playerGui = player:WaitForChild("PlayerGui")
+
+for _, oldName in ipairs({ "MQ7ScriptGui", "ALAWI_PANEL" }) do
+	local old = playerGui:FindFirstChild(oldName)
+	if old then old:Destroy() end
 end
 
-local parentGui = nil
-safeCall(function()
-	parentGui = player:FindFirstChild("PlayerGui") or player:WaitForChild("PlayerGui", 5)
-end)
-if not parentGui then
-	safeCall(function()
-		parentGui = game:GetService("CoreGui")
-	end)
+local function bind(signal, fn)
+	local c = signal:Connect(fn)
+	table.insert(CONNS, c)
+	return c
 end
-if not parentGui then return end
 
-safeCall(function()
-	for _, oldName in ipairs({"MQ7ScriptGui", "MQ7_TestGui", "MQ7_TestDirect", "MohammedV11Gui", "MQ7QuickTest"}) do
-		local foundOld = parentGui:FindFirstChild(oldName)
-		if foundOld then foundOld:Destroy() end
+env.ALAWI_PANEL_CLEANUP = function()
+	for _, c in ipairs(CONNS) do
+		pcall(function() c:Disconnect() end)
 	end
-end)
+	CONNS = {}
+	for _, f in ipairs(cleanupHooks) do
+		safe(f)
+	end
+	cleanupHooks = {}
+	local g = playerGui:FindFirstChild("ALAWI_PANEL")
+	if g then g:Destroy() end
+end
 
-safeCall(function()
-	local gEnv = (type(getgenv) == "function") and getgenv() or _G
-	if gEnv.MQ7_SteppedConn then
-		pcall(function() gEnv.MQ7_SteppedConn:Disconnect() end)
-		gEnv.MQ7_SteppedConn = nil
-	end
-	if gEnv.MQ7_RenderConn then
-		pcall(function() gEnv.MQ7_RenderConn:Disconnect() end)
-		gEnv.MQ7_RenderConn = nil
-	end
-end)
-
-local state = {
-	selectedTarget = nil,
-	targetName = nil,
-	targetDisplayName = nil,
-	targetUserId = nil,
-	mode = "None",
-	antiSit = false,
-	antiVoid = false,
-	antiDeath = false,
-	antiRagdoll = false,
-	antiFreeze = false,
-	antiBang = false,
-	antiLag = false,
-	antiAfk = false,
-	flyEnabled = false,
-	noclipEnabled = false,
-	spinEnabled = false,
-	spinSpeed = 12,
-	infJumpEnabled = false,
-	fireEnabled = false,
-	fireColorMode = "None",
-	trailEnabled = false,
-	trailColorMode = "None",
-	flySpeed = 65,
-	walkSpeed = 16,
-	jumpPower = 50,
-	flingPhase = 0,
-	frontBangAngle = 0,
-	orbitAngle = 0,
-	trailHue = 0,
-	lastSafeCFrame = nil,
-	playSeconds = 0,
-	scriptVersion = "V3",
-	espSingleEnabled = false,
-	espSingleTarget = nil,
-	espSingleName = nil,
-	espSingleDisplayName = nil,
-	espSingleUserId = nil,
-	espAllEnabled = false,
-	uiScalePercent = 100,
-	uiThemeKey = "Black"
+--------------------------------------------------------------------
+-- SETTINGS (remembered for the current session)
+--------------------------------------------------------------------
+local DEFAULTS = {
+	-- Character
+	fly = false, flySpeed = 65,
+	noclip = false,
+	spin = false, spinSpeed = 12,
+	infJump = false,
+	walkOverride = false, walkSpeed = 16,
+	jumpOverride = false, jumpPower = 50,
+	sprint = false,
+	trail = false, trailColor = "Red",
+	fire = false, fireColor = "Orange",
+	-- Anti
+	antiSit = false, antiVoid = false, antiDeath = false, antiRagdoll = false,
+	antiFreeze = false, antiAfk = false, antiLag = false, antiFling = false,
+	camGuard = false, noShadows = false,
+	-- Tools
+	fullbright = false, clockTime = 14, fov = 70, maxZoom = false, firstPerson = false,
+	-- Settings
+	theme = "Black", uiScale = 100, rgb = true, anim = true, showFps = true,
+	sizePreset = "Medium", winW = 0, winH = 0,
 }
 
-local playerActivityCounts = {}
-local flyBV, flyBG
-local savedCanCollide = {}
-local espHighlights = {}
-local localTrailObj, localTrailAtt0, localTrailAtt1
-local bodyFireInstances = {}
+env.ALAWI_PANEL_SAVED = env.ALAWI_PANEL_SAVED or {}
+local S = env.ALAWI_PANEL_SAVED
+for k, v in pairs(DEFAULTS) do
+	if S[k] == nil then S[k] = v end
+end
 
-local BASE_W = 470
-local BASE_H = 310
-
-local T = {
-	bgWindow = Color3.fromRGB(0, 0, 0),
-	bgPanel = Color3.fromRGB(4, 4, 5),
-	bgCard = Color3.fromRGB(9, 9, 11),
-	bgInput = Color3.fromRGB(2, 2, 3),
-	btnIdle = Color3.fromRGB(13, 13, 16),
-	btnActive = Color3.fromRGB(13, 13, 16),
-	strokeSubtle = Color3.fromRGB(42, 42, 48),
-	strokeBright = Color3.fromRGB(235, 238, 245),
-	textMain = Color3.fromRGB(252, 252, 255),
-	textMuted = Color3.fromRGB(165, 168, 180)
+--------------------------------------------------------------------
+-- THEMES (from the original six script colors)
+--------------------------------------------------------------------
+local THEME_DEFS = {
+	{ key = "Black", label = "أسود",
+		bg = {0, 0, 0}, panel = {6, 6, 8}, card = {12, 12, 15}, input = {3, 3, 4},
+		stroke = {42, 42, 48}, accent = {235, 238, 245}, accent2 = {150, 150, 165},
+		text = {252, 252, 255}, muted = {165, 168, 180} },
+	{ key = "Obsidian", label = "داكن أزرق",
+		bg = {11, 12, 16}, panel = {16, 18, 24}, card = {23, 26, 35}, input = {9, 10, 14},
+		stroke = {48, 55, 74}, accent = {130, 170, 255}, accent2 = {110, 80, 255},
+		text = {245, 248, 255}, muted = {155, 164, 188} },
+	{ key = "Red", label = "أحمر",
+		bg = {24, 8, 10}, panel = {34, 11, 14}, card = {46, 15, 19}, input = {18, 6, 8},
+		stroke = {120, 34, 42}, accent = {255, 95, 105}, accent2 = {255, 40, 60},
+		text = {255, 242, 243}, muted = {225, 165, 170} },
+	{ key = "Green", label = "أخضر",
+		bg = {8, 22, 14}, panel = {12, 32, 20}, card = {16, 44, 27}, input = {6, 17, 11},
+		stroke = {42, 105, 66}, accent = {95, 235, 145}, accent2 = {40, 200, 120},
+		text = {240, 255, 246}, muted = {165, 225, 185} },
+	{ key = "Yellow", label = "أصفر",
+		bg = {24, 21, 8}, panel = {34, 30, 11}, card = {46, 40, 15}, input = {18, 16, 6},
+		stroke = {125, 105, 32}, accent = {255, 225, 75}, accent2 = {255, 170, 40},
+		text = {255, 252, 235}, muted = {230, 215, 155} },
+	{ key = "Gray", label = "رمادي",
+		bg = {48, 50, 56}, panel = {60, 62, 70}, card = {74, 77, 86}, input = {38, 40, 45},
+		stroke = {115, 119, 132}, accent = {235, 238, 245}, accent2 = {170, 175, 190},
+		text = {250, 252, 255}, muted = {195, 200, 212} },
 }
 
-local gui = Instance.new("ScreenGui")
-gui.Name = "MQ7ScriptGui"
-gui.ResetOnSpawn = false
-gui.IgnoreGuiInset = true
-gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-gui.DisplayOrder = 999
-gui.Parent = parentGui
-
-local function round(obj, r)
-	safeCall(function()
-		local c = Instance.new("UICorner")
-		c.CornerRadius = UDim.new(0, r or 8)
-		c.Parent = obj
-	end)
-end
-
-local function addBorder(obj, col, th, tr)
-	safeCall(function()
-		local s = Instance.new("UIStroke")
-		s.Color = col or T.strokeSubtle
-		s.Thickness = th or 1
-		s.Transparency = tr or 0.2
-		s.Parent = obj
-	end)
-end
-
-local titlePrefixLabel
-local titleHubLabel
-local closeBtn
-
-local function getBrandAccentColor()
-	return T.textMain
-end
-
-local function cleanAnyHalo(obj)
-	if not obj then return end
-	local halo = obj:FindFirstChild("MQ7BrandHalo")
-	if halo then
-		pcall(function() halo:Destroy() end)
-	end
-end
-
--- مربع مصغّر عائم (MQ7 و HUB يتغيّر لونهما معاً حسب لون السكربت)
-local miniBox = Instance.new("TextButton")
-miniBox.Name = "MiniToggleBox"
-miniBox.Size = UDim2.new(0, 56, 0, 56)
-miniBox.Position = UDim2.new(0, 16, 0.42, 0)
-miniBox.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-miniBox.BorderSizePixel = 0
-miniBox.Text = ""
-miniBox.AutoButtonColor = false
-miniBox.Active = true
-miniBox.Visible = true
-miniBox.ZIndex = 20
-miniBox.Parent = gui
-round(miniBox, 14)
-addBorder(miniBox, Color3.fromRGB(235, 238, 245), 1.4, 0.1)
-
-local miniTopText = Instance.new("TextLabel")
-miniTopText.Size = UDim2.new(1, -4, 0.46, 0)
-miniTopText.Position = UDim2.new(0, 2, 0.06, 0)
-miniTopText.BackgroundTransparency = 1
-miniTopText.TextColor3 = Color3.fromRGB(235, 238, 245)
-miniTopText.TextSize = 12
-miniTopText.Font = Enum.Font.GothamBlack
-miniTopText.Text = "MQ7"
-miniTopText.ZIndex = 21
-miniTopText.Parent = miniBox
-
-local miniBottomText = Instance.new("TextLabel")
-miniBottomText.Size = UDim2.new(1, -4, 0.44, 0)
-miniBottomText.Position = UDim2.new(0, 2, 0.48, 0)
-miniBottomText.BackgroundTransparency = 1
-miniBottomText.TextColor3 = Color3.fromRGB(235, 238, 245)
-miniBottomText.TextSize = 10
-miniBottomText.Font = Enum.Font.GothamBlack
-miniBottomText.Text = "HUB"
-miniBottomText.ZIndex = 21
-miniBottomText.Parent = miniBox
-
-local mainFrame = Instance.new("Frame")
-mainFrame.Name = "MainMenu"
-mainFrame.Size = UDim2.new(0, BASE_W, 0, BASE_H)
-mainFrame.Position = UDim2.new(0.5, -BASE_W / 2, 0.5, -BASE_H / 2)
-mainFrame.BackgroundColor3 = T.bgWindow
-mainFrame.BorderSizePixel = 0
-mainFrame.Visible = false
-mainFrame.Active = true
-mainFrame.ZIndex = 12
-mainFrame.Parent = gui
-round(mainFrame, 12)
-addBorder(mainFrame, T.strokeBright, 1.3, 0.15)
-
-local mainScale = Instance.new("UIScale")
-mainScale.Scale = 1
-mainScale.Parent = mainFrame
-
-local lastToggleClock = 0
-local function toggleMainMenu()
-	local now = os.clock()
-	if now - lastToggleClock < 0.12 then return end
-	lastToggleClock = now
-	mainFrame.Visible = not mainFrame.Visible
-end
-
-local cornerAlertFrame = Instance.new("Frame")
-cornerAlertFrame.Name = "CornerPlayerAlert"
-cornerAlertFrame.Size = UDim2.new(0, 215, 0, 54)
-cornerAlertFrame.Position = UDim2.new(1, -227, 1, -66)
-cornerAlertFrame.BackgroundColor3 = T.bgCard
-cornerAlertFrame.BorderSizePixel = 0
-cornerAlertFrame.Visible = false
-cornerAlertFrame.ZIndex = 25
-cornerAlertFrame.Parent = gui
-round(cornerAlertFrame, 10)
-addBorder(cornerAlertFrame, T.strokeBright, 1.2, 0.1)
-
-local alertAvatar = Instance.new("ImageLabel")
-alertAvatar.Size = UDim2.new(0, 36, 0, 36)
-alertAvatar.Position = UDim2.new(0, 8, 0.5, -18)
-alertAvatar.BackgroundColor3 = T.bgInput
-alertAvatar.Image = ""
-alertAvatar.ZIndex = 26
-alertAvatar.Parent = cornerAlertFrame
-round(alertAvatar, 18)
-addBorder(alertAvatar, T.strokeBright, 1, 0.15)
-
-local alertTitle = Instance.new("TextLabel")
-alertTitle.Size = UDim2.new(1, -54, 0, 18)
-alertTitle.Position = UDim2.new(0, 48, 0, 6)
-alertTitle.BackgroundTransparency = 1
-alertTitle.TextXAlignment = Enum.TextXAlignment.Right
-alertTitle.TextColor3 = T.textMain
-alertTitle.TextSize = 12
-alertTitle.Font = Enum.Font.GothamBlack
-alertTitle.Text = ""
-alertTitle.ZIndex = 26
-alertTitle.Parent = cornerAlertFrame
-
-local alertSub = Instance.new("TextLabel")
-alertSub.Size = UDim2.new(1, -54, 0, 16)
-alertSub.Position = UDim2.new(0, 48, 0, 27)
-alertSub.BackgroundTransparency = 1
-alertSub.TextXAlignment = Enum.TextXAlignment.Right
-alertSub.TextColor3 = T.textMuted
-alertSub.TextSize = 11
-alertSub.Font = Enum.Font.GothamBold
-alertSub.Text = ""
-alertSub.ZIndex = 26
-alertSub.Parent = cornerAlertFrame
-
-local alertToken = 0
-local function showCornerPlayerAlert(userId, displayName, isJoined)
-	safeCall(function()
-		alertToken += 1
-		local curToken = alertToken
-		alertAvatar.Image = ""
-		if userId and tonumber(userId) and tonumber(userId) > 0 then
-			task.spawn(function()
-				local ok, content = pcall(function()
-					return Players:GetUserThumbnailAsync(tonumber(userId), Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150)
-				end)
-				if ok and content and alertToken == curToken then
-					alertAvatar.Image = content
-				end
-			end)
-		end
-		alertTitle.Text = displayName or "لاعب"
-		alertSub.Text = isJoined and "دخل اللاعب الذي اخترته" or "خرج اللاعب الذي اخترته"
-		cornerAlertFrame.Visible = true
-		task.delay(4.5, function()
-			if alertToken == curToken and cornerAlertFrame then
-				cornerAlertFrame.Visible = false
-			end
-		end)
-	end)
-end
-
--- سحب وضغط المربع المصغّر
-do
-	local downPos = nil
-	local wasDragged = false
-	local startObjPos = miniBox.Position
-
-	miniBox.InputBegan:Connect(function(inp)
-		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
-			downPos = Vector2.new(inp.Position.X, inp.Position.Y)
-			wasDragged = false
-			startObjPos = miniBox.Position
-		end
-	end)
-
-	UserInputService.InputChanged:Connect(function(inp)
-		if not downPos then return end
-		if inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch then
-			local cur = Vector2.new(inp.Position.X, inp.Position.Y)
-			local delta = cur - downPos
-			if delta.Magnitude > 10 then
-				wasDragged = true
-				miniBox.Position = UDim2.new(startObjPos.X.Scale, startObjPos.X.Offset + delta.X, startObjPos.Y.Scale, startObjPos.Y.Offset + delta.Y)
-			end
-		end
-	end)
-
-	miniBox.InputEnded:Connect(function(inp)
-		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
-			if downPos and not wasDragged then
-				toggleMainMenu()
-			end
-			downPos = nil
-			wasDragged = false
-		end
-	end)
-
-	miniBox.Activated:Connect(function()
-		if not wasDragged then
-			toggleMainMenu()
-		end
-	end)
-end
-
--- سحب النافذة الرئيسية
-do
-	local frameDown = nil
-	local frameStart = mainFrame.Position
-
-	mainFrame.InputBegan:Connect(function(inp)
-		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
-			frameDown = Vector2.new(inp.Position.X, inp.Position.Y)
-			frameStart = mainFrame.Position
-		end
-	end)
-
-	UserInputService.InputChanged:Connect(function(inp)
-		if not frameDown then return end
-		if inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch then
-			local cur = Vector2.new(inp.Position.X, inp.Position.Y)
-			local delta = cur - frameDown
-			if delta.Magnitude > 6 then
-				mainFrame.Position = UDim2.new(frameStart.X.Scale, frameStart.X.Offset + delta.X, frameStart.Y.Scale, frameStart.Y.Offset + delta.Y)
-			end
-		end
-	end)
-
-	UserInputService.InputEnded:Connect(function(inp)
-		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
-			frameDown = nil
-		end
-	end)
-end
-
--- شريط علوي (MQ7 HUB V3 وزر إغلاق X أبيض)
-local topBar = Instance.new("Frame")
-topBar.Size = UDim2.new(1, -12, 0, 32)
-topBar.Position = UDim2.new(0, 6, 0, 6)
-topBar.BackgroundColor3 = T.bgCard
-topBar.ClipsDescendants = true
-topBar.ZIndex = 13
-topBar.Parent = mainFrame
-round(topBar, 9)
-addBorder(topBar, T.strokeBright, 1.1, 0.15)
-
-local titleContainer = Instance.new("Frame")
-titleContainer.Size = UDim2.new(1, -44, 1, -4)
-titleContainer.Position = UDim2.new(0, 10, 0, 2)
-titleContainer.BackgroundTransparency = 1
-titleContainer.ZIndex = 14
-titleContainer.Parent = topBar
-
-titlePrefixLabel = Instance.new("TextLabel")
-titlePrefixLabel.Size = UDim2.new(1, 0, 1, 0)
-titlePrefixLabel.Position = UDim2.new(0, 0, 0, 0)
-titlePrefixLabel.BackgroundTransparency = 1
-titlePrefixLabel.TextXAlignment = Enum.TextXAlignment.Left
-titlePrefixLabel.TextColor3 = T.strokeBright
-titlePrefixLabel.TextSize = 14
-titlePrefixLabel.Font = Enum.Font.GothamBlack
-titlePrefixLabel.Text = "MQ7 HUB V3"
-titlePrefixLabel.ZIndex = 15
-titlePrefixLabel.Parent = titleContainer
-
-titleHubLabel = Instance.new("TextLabel")
-titleHubLabel.Size = UDim2.new(0, 0, 0, 0)
-titleHubLabel.BackgroundTransparency = 1
-titleHubLabel.Visible = false
-titleHubLabel.TextColor3 = T.strokeBright
-titleHubLabel.Text = ""
-titleHubLabel.Parent = titleContainer
-
-closeBtn = Instance.new("TextButton")
-closeBtn.Size = UDim2.new(0, 22, 0, 22)
-closeBtn.Position = UDim2.new(1, -28, 0.5, -11)
-closeBtn.BackgroundColor3 = T.btnIdle
-closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-closeBtn.TextSize = 13
-closeBtn.Font = Enum.Font.GothamBlack
-closeBtn.Text = "X"
-closeBtn.AutoButtonColor = false
-closeBtn.ZIndex = 15
-closeBtn.Parent = topBar
-round(closeBtn, 6)
-addBorder(closeBtn, Color3.fromRGB(255, 255, 255), 1, 0.25)
-closeBtn.MouseButton1Click:Connect(function() mainFrame.Visible = false end)
-
--- قائمة جانبية يمنى
-local sideNav = Instance.new("ScrollingFrame")
-sideNav.Size = UDim2.new(0, 112, 1, -48)
-sideNav.Position = UDim2.new(1, -118, 0, 42)
-sideNav.BackgroundColor3 = T.bgPanel
-sideNav.ScrollBarThickness = 2
-sideNav.ScrollBarImageColor3 = T.strokeBright
-sideNav.CanvasSize = UDim2.new(0, 0, 0, 210)
-sideNav.ZIndex = 13
-sideNav.Parent = mainFrame
-round(sideNav, 9)
-addBorder(sideNav, T.strokeSubtle, 1, 0.25)
-
-local contentArea = Instance.new("Frame")
-contentArea.Size = UDim2.new(1, -130, 1, -48)
-contentArea.Position = UDim2.new(0, 6, 0, 42)
-contentArea.BackgroundColor3 = T.bgPanel
-contentArea.ZIndex = 13
-contentArea.Parent = mainFrame
-round(contentArea, 9)
-addBorder(contentArea, T.strokeSubtle, 1, 0.25)
-
-local function createPage(canvasHeight)
-	local sf = Instance.new("ScrollingFrame")
-	sf.Size = UDim2.new(1, 0, 1, 0)
-	sf.CanvasSize = UDim2.new(0, 0, 0, canvasHeight)
-	sf.ScrollBarThickness = 2
-	sf.ScrollBarImageColor3 = T.strokeBright
-	sf.BackgroundTransparency = 1
-	sf.Visible = false
-	sf.ZIndex = 14
-	sf.Parent = contentArea
-	return sf
-end
-
-local pageHome = createPage(210)
-local pageTroll = createPage(540)
-local pageChar = createPage(515)
-local pageAnti = createPage(285)
-local pageSettings = createPage(305)
-local pageCredits = createPage(130)
-
-local navItems = {
-	{title = "الرئيسية", page = pageHome},
-	{title = "التخريب", page = pageTroll},
-	{title = "الشخصية", page = pageChar},
-	{title = "المضادات", page = pageAnti},
-	{title = "الإعدادات", page = pageSettings},
-	{title = "الحقوق", page = pageCredits}
-}
-
-local navButtons = {}
-local currentNavIndex = 1
-local refreshNavActiveUI
-
-local function selectNav(index)
-	safeCall(function()
-		for i, item in ipairs(navItems) do
-			item.page.Visible = (i == index)
-		end
-		if refreshNavActiveUI then
-			refreshNavActiveUI(index)
-		end
-	end)
-end
-
-refreshNavActiveUI = function(activeIdx)
-	currentNavIndex = activeIdx or currentNavIndex
-	for i, btn in ipairs(navButtons) do
-		if btn then
-			cleanAnyHalo(btn)
-			btn.BackgroundColor3 = T.btnIdle
-			btn.TextColor3 = T.textMain
-			local st = btn:FindFirstChildOfClass("UIStroke")
-			if st then
-				st.Color = T.strokeSubtle
-				st.Thickness = 1
-			end
+local THEMES = {}
+for _, d in ipairs(THEME_DEFS) do
+	local t = { key = d.key, label = d.label }
+	for role, rgb in pairs(d) do
+		if type(rgb) == "table" then
+			t[role] = Color3.fromRGB(rgb[1], rgb[2], rgb[3])
 		end
 	end
+	table.insert(THEMES, t)
 end
 
-for i, item in ipairs(navItems) do
-	local b = Instance.new("TextButton")
-	b.Size = UDim2.new(1, -8, 0, 29)
-	b.Position = UDim2.new(0, 4, 0, 5 + (i - 1) * 35)
-	b.BackgroundColor3 = T.btnIdle
-	b.TextColor3 = T.textMain
-	b.TextSize = 11
-	b.Font = Enum.Font.GothamBold
-	b.Text = item.title
-	b.AutoButtonColor = false
-	b.ZIndex = 14
-	b.Parent = sideNav
-	round(b, 7)
-	addBorder(b, T.strokeSubtle, 1, 0.25)
-	navButtons[i] = b
-	b.MouseButton1Click:Connect(function() selectNav(i) end)
-end
-
-selectNav(1)
-
-local function getOrCreateActivity(userId)
-	local uid = tonumber(userId)
-	if not uid then return {joins = 0, leaves = 0} end
-	if not playerActivityCounts[uid] then
-		playerActivityCounts[uid] = {joins = 0, leaves = 0}
+local function findTheme(key)
+	for _, t in ipairs(THEMES) do
+		if t.key == key then return t end
 	end
-	return playerActivityCounts[uid]
+	return THEMES[1]
 end
 
-safeCall(function()
-	for _, plr in ipairs(Players:GetPlayers()) do
-		if plr ~= player then
-			local rec = getOrCreateActivity(plr.UserId)
-			if rec.joins == 0 then rec.joins = 1 end
-		end
+local themeOf = findTheme(S.theme)
+local painted = {}      -- { obj, prop, role } for live theme switching
+local refreshers = {}   -- functions that re-render themed state
+local gradients = {}    -- RGB gradients animated by the render loop
+local controls = {}     -- key -> { kind, set, apply } for import/reset/startup
+local rowsByTab = {}
+local pages = {}
+local tabBtns = {}
+local homeLbl = {}
+local currentTab = "Home"
+local fps, frames, fpsAcc = 0, 0, 0
+local toastUntil = 0
+local statusLabel
+local window, header, sidebar, contentArea, footer, searchBox
+local minimized, isOpen = false, false
+
+local function paint(obj, prop, role)
+	table.insert(painted, { obj = obj, prop = prop, role = role })
+	obj[prop] = themeOf[role]
+	return obj
+end
+
+local function paintTab(btn, active)
+	btn.BackgroundColor3 = active and themeOf.accent or themeOf.card
+	btn.TextColor3 = active and themeOf.bg or themeOf.text
+end
+
+--------------------------------------------------------------------
+-- UI HELPERS
+--------------------------------------------------------------------
+local function make(class, props)
+	local o = Instance.new(class)
+	for k, v in pairs(props or {}) do
+		o[k] = v
 	end
-end)
-
-local function findPlayerByThreeChars(query)
-	local clean = string.lower(tostring(query or ""):gsub("^%s+", ""):gsub("%s+$", ""))
-	if clean == "" then return nil end
-	local isNumericId = tonumber(clean) ~= nil
-	if not isNumericId and utf8.len(clean) < 3 then
-		return nil
-	end
-	for _, plr in ipairs(Players:GetPlayers()) do
-		if plr ~= player then
-			if isNumericId and tostring(plr.UserId) == clean then
-				return plr
-			end
-			if string.find(string.lower(plr.Name), clean, 1, true) or string.find(string.lower(plr.DisplayName), clean, 1, true) then
-				return plr
-			end
-		end
-	end
-	return nil
+	return o
 end
 
-local function getMyHrp()
-	local c = player.Character
-	return c and c:FindFirstChild("HumanoidRootPart")
+local function corner(obj, r)
+	make("UICorner", { CornerRadius = UDim.new(0, r or 8), Parent = obj })
 end
 
-local function getTargetHrp()
-	local t = state.selectedTarget
-	if not t or not t.Character then return nil end
-	return t.Character:FindFirstChild("HumanoidRootPart")
+local function stroke(obj, role, thickness, transparency)
+	local s = make("UIStroke", {
+		Thickness = thickness or 1,
+		Transparency = transparency or 0.25,
+		Parent = obj,
+	})
+	paint(s, "Color", role or "stroke")
+	return s
 end
 
-local function resetCameraToSelf()
-	safeCall(function()
-		local cam = workspace.CurrentCamera
-		local myHum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-		if cam then
-			cam.CameraType = Enum.CameraType.Custom
-			if myHum then cam.CameraSubject = myHum end
-		end
-	end)
-end
-
-local function setToggleBtnVisual(btn, prefix, enabled)
-	cleanAnyHalo(btn)
-	btn.BackgroundColor3 = T.btnIdle
-	btn.TextColor3 = T.textMain
-	btn.Text = prefix .. " • " .. (enabled and "مفعل" or "مغلق")
-	local st = btn:FindFirstChildOfClass("UIStroke")
-	if st then
-		st.Color = T.strokeSubtle
-		st.Thickness = 1
-	end
-end
-
-local function formatPlayTime(sec)
-	local total = math.max(0, math.floor(sec))
-	local h = math.floor(total / 3600)
-	local m = math.floor((total % 3600) / 60)
-	local s = total % 60
-	return string.format("%02d:%02d:%02d", h, m, s)
-end
-
--- ==========================================
--- 1) قائمة الرئيسية
--- ==========================================
-local topProfileCard = Instance.new("Frame")
-topProfileCard.Size = UDim2.new(1, -12, 0, 44)
-topProfileCard.Position = UDim2.new(0, 6, 0, 5)
-topProfileCard.BackgroundColor3 = T.bgCard
-topProfileCard.ZIndex = 14
-topProfileCard.Parent = pageHome
-round(topProfileCard, 8)
-addBorder(topProfileCard, T.strokeSubtle, 1, 0.2)
-
-local avatarCircle = Instance.new("ImageLabel")
-avatarCircle.Size = UDim2.new(0, 34, 0, 34)
-avatarCircle.Position = UDim2.new(0, 6, 0.5, -17)
-avatarCircle.BackgroundColor3 = T.bgInput
-avatarCircle.Image = ""
-avatarCircle.ZIndex = 15
-avatarCircle.Parent = topProfileCard
-round(avatarCircle, 17)
-addBorder(avatarCircle, T.strokeSubtle, 1, 0.15)
-
-task.spawn(function()
-	local ok, content = pcall(function()
-		return Players:GetUserThumbnailAsync(player.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150)
-	end)
-	if ok and content and avatarCircle then avatarCircle.Image = content end
-end)
-
-local displayNameLbl = Instance.new("TextLabel")
-displayNameLbl.Size = UDim2.new(1, -48, 0, 17)
-displayNameLbl.Position = UDim2.new(0, 44, 0, 5)
-displayNameLbl.BackgroundTransparency = 1
-displayNameLbl.TextXAlignment = Enum.TextXAlignment.Left
-displayNameLbl.TextColor3 = T.textMain
-displayNameLbl.TextSize = 12
-displayNameLbl.Font = Enum.Font.GothamBold
-displayNameLbl.Text = player.DisplayName
-displayNameLbl.ZIndex = 15
-displayNameLbl.Parent = topProfileCard
-
-local handleNameLbl = Instance.new("TextLabel")
-handleNameLbl.Size = UDim2.new(1, -48, 0, 15)
-handleNameLbl.Position = UDim2.new(0, 44, 0, 23)
-handleNameLbl.BackgroundTransparency = 1
-handleNameLbl.TextXAlignment = Enum.TextXAlignment.Left
-handleNameLbl.TextColor3 = T.textMuted
-handleNameLbl.TextSize = 11
-handleNameLbl.Font = Enum.Font.GothamSemibold
-handleNameLbl.Text = "@" .. player.Name
-handleNameLbl.ZIndex = 15
-handleNameLbl.Parent = topProfileCard
-
-local function makeHomeInfoRow(yPos, leftDefault, rightTitle)
-	local row = Instance.new("Frame")
-	row.Size = UDim2.new(1, -12, 0, 28)
-	row.Position = UDim2.new(0, 6, 0, yPos)
-	row.BackgroundColor3 = T.bgCard
-	row.ZIndex = 14
-	row.Parent = pageHome
-	round(row, 7)
-	addBorder(row, T.strokeSubtle, 1, 0.2)
-
-	local lLbl = Instance.new("TextLabel")
-	lLbl.Size = UDim2.new(0.62, -8, 1, -6)
-	lLbl.Position = UDim2.new(0, 8, 0, 3)
-	lLbl.BackgroundTransparency = 1
-	lLbl.TextXAlignment = Enum.TextXAlignment.Left
-	lLbl.TextColor3 = T.textMain
-	lLbl.TextSize = 11
-	lLbl.Font = Enum.Font.GothamBold
-	lLbl.Text = leftDefault
-	lLbl.ZIndex = 15
-	lLbl.Parent = row
-
-	local rLbl = Instance.new("TextLabel")
-	rLbl.Size = UDim2.new(0.36, -8, 1, -6)
-	rLbl.Position = UDim2.new(0.64, 0, 0, 3)
-	rLbl.BackgroundTransparency = 1
-	rLbl.TextXAlignment = Enum.TextXAlignment.Right
-	rLbl.TextColor3 = T.textMuted
-	rLbl.TextSize = 11
-	rLbl.Font = Enum.Font.GothamBold
-	rLbl.Text = rightTitle
-	rLbl.ZIndex = 15
-	rLbl.Parent = row
-
-	return lLbl
-end
-
-local function isGenericPlaceholderGameName(nameStr)
-	local clean = string.lower(tostring(nameStr or ""):gsub("^%s+", ""):gsub("%s+$", ""))
-	if clean == "" then return true end
-	local blocked = {
-		["ugc"] = true,
-		["place"] = true,
-		["game"] = true,
-		["baseplate"] = true,
-		["roblox studio"] = true,
-		["default"] = true
+local function label(parent, txt, size, font, role, props)
+	local p = {
+		BackgroundTransparency = 1,
+		Text = txt,
+		TextSize = size,
+		Font = font or Enum.Font.GothamMedium,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		Parent = parent,
 	}
-	return blocked[clean] == true
+	for k, v in pairs(props or {}) do
+		p[k] = v
+	end
+	local l = make("TextLabel", p)
+	paint(l, "TextColor3", role or "text")
+	return l
 end
 
-local resolvedGameName = "الماب الحالي"
-task.spawn(function()
-	local ok, info = pcall(function()
-		return MarketplaceService:GetProductInfo(game.PlaceId)
-	end)
-	if ok and info and type(info.Name) == "string" and not isGenericPlaceholderGameName(info.Name) then
-		resolvedGameName = info.Name
-	elseif type(game.Name) == "string" and not isGenericPlaceholderGameName(game.Name) then
-		resolvedGameName = game.Name
-	else
-		resolvedGameName = "ماب #" .. tostring(game.PlaceId)
-	end
-	if gameValLbl then
-		gameValLbl.Text = resolvedGameName
-	end
-end)
-
-local versionValLbl = makeHomeInfoRow(54, state.scriptVersion, "إصدار السكربت")
-local gameValLbl = makeHomeInfoRow(86, resolvedGameName, "اللعبة")
-local playersValLbl = makeHomeInfoRow(118, tostring(#Players:GetPlayers()) .. " / " .. tostring(Players.MaxPlayers), "اللاعبين")
-local timeValLbl = makeHomeInfoRow(150, "00:00:00", "الوقت باللعبة")
-
--- ==========================================
--- 2) قائمة التخريب
--- ==========================================
-local trollHeaderCard = Instance.new("Frame")
-trollHeaderCard.Size = UDim2.new(1, -12, 0, 30)
-trollHeaderCard.Position = UDim2.new(0, 6, 0, 5)
-trollHeaderCard.BackgroundColor3 = T.bgCard
-trollHeaderCard.ZIndex = 14
-trollHeaderCard.Parent = pageTroll
-round(trollHeaderCard, 8)
-addBorder(trollHeaderCard, T.strokeSubtle, 1, 0.2)
-
-local targetInput = Instance.new("TextBox")
-targetInput.Size = UDim2.new(1, -8, 1, -6)
-targetInput.Position = UDim2.new(0, 4, 0, 3)
-targetInput.BackgroundColor3 = T.bgInput
-targetInput.TextColor3 = T.textMain
-targetInput.PlaceholderText = "اكتب ثلاث حروف من اسم الاعب أو الآيدي"
-targetInput.PlaceholderColor3 = T.textMuted
-targetInput.TextSize = 11
-targetInput.Font = Enum.Font.GothamBold
-targetInput.Text = ""
-targetInput.ZIndex = 15
-targetInput.Parent = trollHeaderCard
-round(targetInput, 6)
-addBorder(targetInput, T.strokeSubtle, 1, 0.25)
-
-local targetProfileCard = Instance.new("Frame")
-targetProfileCard.Size = UDim2.new(1, -12, 0, 74)
-targetProfileCard.Position = UDim2.new(0, 6, 0, 40)
-targetProfileCard.BackgroundColor3 = T.bgCard
-targetProfileCard.ZIndex = 14
-targetProfileCard.Parent = pageTroll
-round(targetProfileCard, 8)
-addBorder(targetProfileCard, T.strokeSubtle, 1, 0.2)
-
-local targetAvatar = Instance.new("ImageLabel")
-targetAvatar.Size = UDim2.new(0, 36, 0, 36)
-targetAvatar.Position = UDim2.new(0, 6, 0, 6)
-targetAvatar.BackgroundColor3 = T.bgInput
-targetAvatar.Image = ""
-targetAvatar.ZIndex = 15
-targetAvatar.Parent = targetProfileCard
-round(targetAvatar, 18)
-addBorder(targetAvatar, T.strokeSubtle, 1, 0.15)
-
-local targetUnderAvatarName = Instance.new("TextLabel")
-targetUnderAvatarName.Size = UDim2.new(0, 82, 0, 15)
-targetUnderAvatarName.Position = UDim2.new(0, 3, 0, 46)
-targetUnderAvatarName.BackgroundTransparency = 1
-targetUnderAvatarName.TextXAlignment = Enum.TextXAlignment.Center
-targetUnderAvatarName.TextColor3 = T.textMain
-targetUnderAvatarName.TextSize = 10
-targetUnderAvatarName.Font = Enum.Font.GothamBold
-targetUnderAvatarName.Text = "لا يوجد لاعب"
-targetUnderAvatarName.ZIndex = 15
-targetUnderAvatarName.Parent = targetProfileCard
-
-local targetFullInfoLbl = Instance.new("TextLabel")
-targetFullInfoLbl.Size = UDim2.new(1, -92, 0, 17)
-targetFullInfoLbl.Position = UDim2.new(0, 88, 0, 6)
-targetFullInfoLbl.BackgroundTransparency = 1
-targetFullInfoLbl.TextXAlignment = Enum.TextXAlignment.Left
-targetFullInfoLbl.TextColor3 = T.textMain
-targetFullInfoLbl.TextSize = 11
-targetFullInfoLbl.Font = Enum.Font.GothamBold
-targetFullInfoLbl.Text = "لم يتم تحديد الاعب"
-targetFullInfoLbl.ZIndex = 15
-targetFullInfoLbl.Parent = targetProfileCard
-
-local targetIdLbl = Instance.new("TextLabel")
-targetIdLbl.Size = UDim2.new(1, -92, 0, 16)
-targetIdLbl.Position = UDim2.new(0, 88, 0, 26)
-targetIdLbl.BackgroundTransparency = 1
-targetIdLbl.TextXAlignment = Enum.TextXAlignment.Left
-targetIdLbl.TextColor3 = T.textMuted
-targetIdLbl.TextSize = 10
-targetIdLbl.Font = Enum.Font.GothamSemibold
-targetIdLbl.Text = "الآيدي: ---"
-targetIdLbl.ZIndex = 15
-targetIdLbl.Parent = targetProfileCard
-
-local targetIoStatsLbl = Instance.new("TextLabel")
-targetIoStatsLbl.Size = UDim2.new(1, -92, 0, 16)
-targetIoStatsLbl.Position = UDim2.new(0, 88, 0, 46)
-targetIoStatsLbl.BackgroundTransparency = 1
-targetIoStatsLbl.TextXAlignment = Enum.TextXAlignment.Left
-targetIoStatsLbl.TextColor3 = T.textMain
-targetIoStatsLbl.TextSize = 10
-targetIoStatsLbl.Font = Enum.Font.GothamBold
-targetIoStatsLbl.Text = "دخول: 0 | خروج: 0"
-targetIoStatsLbl.ZIndex = 15
-targetIoStatsLbl.Parent = targetProfileCard
-
-local function refreshTargetIoStats()
-	safeCall(function()
-		if state.targetUserId then
-			local rec = getOrCreateActivity(state.targetUserId)
-			targetIoStatsLbl.Text = "دخول: " .. tostring(rec.joins) .. " | خروج: " .. tostring(rec.leaves)
-		else
-			targetIoStatsLbl.Text = "دخول: 0 | خروج: 0"
-		end
-	end)
-end
-
-local function updateTargetCard(plr, statusOverride)
-	safeCall(function()
-		if plr then
-			state.selectedTarget = plr
-			state.targetName = plr.Name
-			state.targetDisplayName = plr.DisplayName
-			state.targetUserId = plr.UserId
-			targetUnderAvatarName.Text = plr.DisplayName
-			targetFullInfoLbl.Text = plr.DisplayName .. " (@" .. plr.Name .. ")"
-			targetIdLbl.Text = "الآيدي: " .. tostring(plr.UserId)
-			refreshTargetIoStats()
-			targetAvatar.Image = ""
-			task.spawn(function()
-				local ok, content = pcall(function()
-					return Players:GetUserThumbnailAsync(plr.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150)
-				end)
-				if ok and content and state.targetUserId == plr.UserId then
-					targetAvatar.Image = content
-				end
-			end)
-		elseif statusOverride then
-			targetUnderAvatarName.Text = state.targetDisplayName or "خرج اللاعب"
-			targetFullInfoLbl.Text = statusOverride
-			if state.targetUserId then
-				targetIdLbl.Text = "الآيدي: " .. tostring(state.targetUserId)
-				refreshTargetIoStats()
-			end
-		else
-			state.selectedTarget = nil
-			state.targetName = nil
-			state.targetDisplayName = nil
-			state.targetUserId = nil
-			targetAvatar.Image = ""
-			targetUnderAvatarName.Text = "لا يوجد لاعب"
-			targetFullInfoLbl.Text = "لم يتم تحديد الاعب"
-			targetIdLbl.Text = "الآيدي: ---"
-			refreshTargetIoStats()
-		end
-	end)
-end
-
-targetInput.FocusLost:Connect(function()
-	local txt = tostring(targetInput.Text or ""):gsub("^%s+", ""):gsub("%s+$", "")
-	if txt == "" then
-		updateTargetCard(nil)
-		return
-	end
-	if not tonumber(txt) and utf8.len(txt) < 3 then
-		updateTargetCard(nil, "اكتب 3 حروف على الأقل")
-		return
-	end
-	local found = findPlayerByThreeChars(txt)
-	if found then
-		updateTargetCard(found)
-	else
-		updateTargetCard(nil, "لم يتم العثور على لاعب")
-	end
-end)
-
-local trollModeButtons = {}
-
-local function refreshTrollButtonsText()
-	safeCall(function()
-		for modeName, btn in pairs(trollModeButtons) do
-			cleanAnyHalo(btn)
-			local active = (state.mode == modeName)
-			btn.BackgroundColor3 = T.btnIdle
-			btn.TextColor3 = T.textMain
-			btn.Text = btn:GetAttribute("BaseLabel") .. " • " .. (active and "مفعل" or "مغلق")
-			local st = btn:FindFirstChildOfClass("UIStroke")
-			if st then
-				st.Color = T.strokeSubtle
-				st.Thickness = 1
-			end
-		end
-	end)
-end
-
-local function hasValidTarget()
-	if not state.selectedTarget or not state.selectedTarget.Parent then
-		updateTargetCard(nil, state.targetName and "الاعب طلع" or "لم يتم تحديد الاعب")
-		return false
-	end
-	return true
-end
-
-local function setExclusiveTrollMode(modeName)
-	safeCall(function()
-		if state.mode == modeName then
-			state.mode = "None"
-			local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-			if hum and not state.flyEnabled then
-				hum.PlatformStand = false
-				pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
-			end
-			resetCameraToSelf()
-			refreshTrollButtonsText()
-			return
-		end
-		if not hasValidTarget() then refreshTrollButtonsText() return end
-		state.mode = modeName
-		if modeName == "Spectate" then
-			local cam = workspace.CurrentCamera
-			local hum = state.selectedTarget and state.selectedTarget.Character and state.selectedTarget.Character:FindFirstChildOfClass("Humanoid")
-			if hum and cam then
-				cam.CameraType = Enum.CameraType.Custom
-				cam.CameraSubject = hum
-			end
-		else
-			resetCameraToSelf()
-		end
-		refreshTrollButtonsText()
-	end)
-end
-
-local function makeToggleTrollBtn(baseLabel, yPos, modeName)
-	local b = Instance.new("TextButton")
-	b.Size = UDim2.new(1, -12, 0, 25)
-	b.Position = UDim2.new(0, 6, 0, yPos)
-	b.BackgroundColor3 = T.btnIdle
-	b.TextColor3 = T.textMain
-	b.TextSize = 11
+local function styleBtn(b, size)
+	paint(b, "BackgroundColor3", "panel")
+	paint(b, "TextColor3", "text")
+	corner(b, 7)
+	stroke(b, "stroke", 1, 0.2)
 	b.Font = Enum.Font.GothamBold
-	b.Text = baseLabel .. " • مغلق"
+	b.TextSize = size or 11
 	b.AutoButtonColor = false
-	b.ZIndex = 14
-	b.Parent = pageTroll
-	b:SetAttribute("BaseLabel", baseLabel)
-	round(b, 6)
-	addBorder(b, T.strokeSubtle, 1, 0.25)
-	trollModeButtons[modeName] = b
-	b.MouseButton1Click:Connect(function() setExclusiveTrollMode(modeName) end)
 	return b
 end
 
-makeToggleTrollBtn("فلنق", 119, "FlingTarget")
-makeToggleTrollBtn("دوران حوله", 148, "OrbitTarget")
-makeToggleTrollBtn("فوق رأسه", 177, "Above")
-makeToggleTrollBtn("لصق فيه", 206, "Attach")
-makeToggleTrollBtn("بانق خلفي", 235, "BackBang")
-makeToggleTrollBtn("بانق أمامي", 264, "FrontBang")
-makeToggleTrollBtn("مراقبة اللاعب", 293, "Spectate")
-
--- قسم الكشف لحاله داخل خانة التخريب
-local espSectionHeader = Instance.new("Frame")
-espSectionHeader.Size = UDim2.new(1, -12, 0, 26)
-espSectionHeader.Position = UDim2.new(0, 6, 0, 326)
-espSectionHeader.BackgroundColor3 = T.bgCard
-espSectionHeader.ZIndex = 14
-espSectionHeader.Parent = pageTroll
-round(espSectionHeader, 8)
-addBorder(espSectionHeader, T.strokeSubtle, 1, 0.2)
-
-local espSectionTitleLbl = Instance.new("TextLabel")
-espSectionTitleLbl.Size = UDim2.new(1, -12, 1, 0)
-espSectionTitleLbl.Position = UDim2.new(0, 6, 0, 0)
-espSectionTitleLbl.BackgroundTransparency = 1
-espSectionTitleLbl.TextXAlignment = Enum.TextXAlignment.Center
-espSectionTitleLbl.TextColor3 = T.textMain
-espSectionTitleLbl.TextSize = 11
-espSectionTitleLbl.Font = Enum.Font.GothamBlack
-espSectionTitleLbl.Text = "الكشف"
-espSectionTitleLbl.ZIndex = 15
-espSectionTitleLbl.Parent = espSectionHeader
-
-local espInputCard = Instance.new("Frame")
-espInputCard.Size = UDim2.new(1, -12, 0, 30)
-espInputCard.Position = UDim2.new(0, 6, 0, 357)
-espInputCard.BackgroundColor3 = T.bgCard
-espInputCard.ZIndex = 14
-espInputCard.Parent = pageTroll
-round(espInputCard, 8)
-addBorder(espInputCard, T.strokeSubtle, 1, 0.2)
-
-local espTargetInput = Instance.new("TextBox")
-espTargetInput.Size = UDim2.new(1, -8, 1, -6)
-espTargetInput.Position = UDim2.new(0, 4, 0, 3)
-espTargetInput.BackgroundColor3 = T.bgInput
-espTargetInput.TextColor3 = T.textMain
-espTargetInput.PlaceholderText = "اكتب ثلاث حروف من اسم الاعب أو الآيدي"
-espTargetInput.PlaceholderColor3 = T.textMuted
-espTargetInput.TextSize = 11
-espTargetInput.Font = Enum.Font.GothamBold
-espTargetInput.Text = ""
-espTargetInput.ZIndex = 15
-espTargetInput.Parent = espInputCard
-round(espTargetInput, 6)
-addBorder(espTargetInput, T.strokeSubtle, 1, 0.25)
-
-local espDetailCard = Instance.new("Frame")
-espDetailCard.Size = UDim2.new(1, -12, 0, 74)
-espDetailCard.Position = UDim2.new(0, 6, 0, 392)
-espDetailCard.BackgroundColor3 = T.bgCard
-espDetailCard.ZIndex = 14
-espDetailCard.Parent = pageTroll
-round(espDetailCard, 8)
-addBorder(espDetailCard, T.strokeSubtle, 1, 0.2)
-
-local espAvatar = Instance.new("ImageLabel")
-espAvatar.Size = UDim2.new(0, 44, 0, 44)
-espAvatar.Position = UDim2.new(0, 8, 0.5, -22)
-espAvatar.BackgroundColor3 = T.bgInput
-espAvatar.Image = ""
-espAvatar.ZIndex = 15
-espAvatar.Parent = espDetailCard
-round(espAvatar, 22)
-addBorder(espAvatar, T.strokeSubtle, 1, 0.15)
-
-local espFullInfoLbl = Instance.new("TextLabel")
-espFullInfoLbl.Size = UDim2.new(1, -64, 0, 18)
-espFullInfoLbl.Position = UDim2.new(0, 58, 0, 7)
-espFullInfoLbl.BackgroundTransparency = 1
-espFullInfoLbl.TextXAlignment = Enum.TextXAlignment.Left
-espFullInfoLbl.TextColor3 = T.textMain
-espFullInfoLbl.TextSize = 11
-espFullInfoLbl.Font = Enum.Font.GothamBold
-espFullInfoLbl.Text = "لم يتم تحديد الاعب"
-espFullInfoLbl.ZIndex = 15
-espFullInfoLbl.Parent = espDetailCard
-
-local espIdLbl = Instance.new("TextLabel")
-espIdLbl.Size = UDim2.new(1, -64, 0, 16)
-espIdLbl.Position = UDim2.new(0, 58, 0, 28)
-espIdLbl.BackgroundTransparency = 1
-espIdLbl.TextXAlignment = Enum.TextXAlignment.Left
-espIdLbl.TextColor3 = T.textMain
-espIdLbl.TextSize = 10
-espIdLbl.Font = Enum.Font.GothamBold
-espIdLbl.Text = "الآيدي: ---"
-espIdLbl.ZIndex = 15
-espIdLbl.Parent = espDetailCard
-
-local espIoStatsLbl = Instance.new("TextLabel")
-espIoStatsLbl.Size = UDim2.new(1, -64, 0, 16)
-espIoStatsLbl.Position = UDim2.new(0, 58, 0, 48)
-espIoStatsLbl.BackgroundTransparency = 1
-espIoStatsLbl.TextXAlignment = Enum.TextXAlignment.Left
-espIoStatsLbl.TextColor3 = T.textMain
-espIoStatsLbl.TextSize = 10
-espIoStatsLbl.Font = Enum.Font.GothamBold
-espIoStatsLbl.Text = "دخول: 0 | خروج: 0"
-espIoStatsLbl.ZIndex = 15
-espIoStatsLbl.Parent = espDetailCard
-
-local espRedColor = Color3.fromRGB(255, 45, 45)
-local refreshEspVisuals
-local refreshEspButtonsUI
-
-local function clearEspForPlayer(plr)
-	safeCall(function()
-		local entry = espHighlights[plr]
-		if entry then
-			if entry.highlight then pcall(function() entry.highlight:Destroy() end) end
-			if entry.tag then pcall(function() entry.tag:Destroy() end) end
-			espHighlights[plr] = nil
-		end
-	end)
+local function tw(obj, props, t)
+	if S.anim == false then
+		for k, v in pairs(props) do obj[k] = v end
+		return
+	end
+	TweenService:Create(obj, TweenInfo.new(t or 0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), props):Play()
 end
 
-local function clearAllEsp()
-	safeCall(function()
-		for plr in pairs(espHighlights) do clearEspForPlayer(plr) end
-	end)
+local function isPointer(input)
+	return input.UserInputType == Enum.UserInputType.MouseButton1
+		or input.UserInputType == Enum.UserInputType.Touch
 end
 
-local function applyRedEspToPlayer(plr)
-	safeCall(function()
-		if not plr or plr == player then return end
-		local char = plr.Character
-		if not char then return end
-		clearEspForPlayer(plr)
-
-		local hl = Instance.new("Highlight")
-		hl.Name = "MQ7RedESP"
-		hl.FillColor = espRedColor
-		hl.OutlineColor = Color3.fromRGB(255, 110, 110)
-		hl.FillTransparency = 0.42
-		hl.OutlineTransparency = 0.05
-		hl.Adornee = char
-		hl.Parent = gui
-
-		local head = char:FindFirstChild("Head")
-		local tagGui = nil
-		if head then
-			local bb = Instance.new("BillboardGui")
-			bb.Name = "MQ7RedESPTag"
-			bb.Size = UDim2.new(0, 110, 0, 18)
-			bb.StudsOffset = Vector3.new(0, 2.7, 0)
-			bb.AlwaysOnTop = true
-			bb.Adornee = head
-			bb.Parent = gui
-
-			local tLbl = Instance.new("TextLabel")
-			tLbl.Size = UDim2.new(1, 0, 1, 0)
-			tLbl.BackgroundColor3 = Color3.fromRGB(25, 8, 8)
-			tLbl.BackgroundTransparency = 0.25
-			tLbl.TextColor3 = Color3.fromRGB(255, 80, 80)
-			tLbl.TextSize = 11
-			tLbl.Font = Enum.Font.GothamBlack
-			tLbl.Text = plr.DisplayName
-			tLbl.Parent = bb
-			round(tLbl, 5)
-			tagGui = bb
-		end
-
-		espHighlights[plr] = {highlight = hl, tag = tagGui}
-	end)
+local function isMove(input)
+	return input.UserInputType == Enum.UserInputType.MouseMovement
+		or input.UserInputType == Enum.UserInputType.Touch
 end
 
-refreshEspVisuals = function()
-	safeCall(function()
-		clearAllEsp()
-		for _, plr in ipairs(Players:GetPlayers()) do
-			if plr ~= player then
-				local shouldHighlight = state.espAllEnabled or (state.espSingleEnabled and state.espSingleTarget == plr)
-				if shouldHighlight then applyRedEspToPlayer(plr) end
-			end
-		end
-	end)
+local function notify(msg)
+	toastUntil = os.clock() + 2.5
+	if statusLabel then statusLabel.Text = msg end
 end
 
-local function updateEspCard(plr, statusOverride)
-	safeCall(function()
-		espSectionTitleLbl.Text = "الكشف"
-		if plr then
-			state.espSingleTarget = plr
-			state.espSingleName = plr.Name
-			state.espSingleDisplayName = plr.DisplayName
-			state.espSingleUserId = plr.UserId
-			local rec = getOrCreateActivity(plr.UserId)
-			espFullInfoLbl.Text = plr.DisplayName .. " (@" .. plr.Name .. ")"
-			espIdLbl.Text = "الآيدي: " .. tostring(plr.UserId)
-			espIoStatsLbl.Text = "دخول: " .. tostring(rec.joins) .. " | خروج: " .. tostring(rec.leaves)
-			espAvatar.Image = ""
-			task.spawn(function()
-				local ok, content = pcall(function()
-					return Players:GetUserThumbnailAsync(plr.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150)
-				end)
-				if ok and content and state.espSingleUserId == plr.UserId then
-					espAvatar.Image = content
-				end
-			end)
-		elseif statusOverride then
-			espFullInfoLbl.Text = statusOverride
-			if state.espSingleUserId then
-				local rec = getOrCreateActivity(state.espSingleUserId)
-				espIdLbl.Text = "الآيدي: " .. tostring(state.espSingleUserId)
-				espIoStatsLbl.Text = "دخول: " .. tostring(rec.joins) .. " | خروج: " .. tostring(rec.leaves)
-			end
-		else
-			state.espSingleTarget = nil
-			state.espSingleName = nil
-			state.espSingleDisplayName = nil
-			state.espSingleUserId = nil
-			espAvatar.Image = ""
-			espFullInfoLbl.Text = "لم يتم تحديد الاعب"
-			espIdLbl.Text = "الآيدي: ---"
-			espIoStatsLbl.Text = "دخول: 0 | خروج: 0"
-		end
-	end)
+local function copyText(txt)
+	-- [EXECUTOR] setclipboard exists only in executor environments
+	if type(setclipboard) == "function" and safe(setclipboard, txt) then
+		notify("تم النسخ")
+	else
+		notify("النص: " .. txt)
+	end
 end
 
-espTargetInput.FocusLost:Connect(function()
-	safeCall(function()
-		local txt = tostring(espTargetInput.Text or ""):gsub("^%s+", ""):gsub("%s+$", "")
-		if txt == "" then
-			if state.espSingleEnabled then
-				state.espSingleEnabled = false
-				refreshEspButtonsUI()
-				refreshEspVisuals()
-			end
-			updateEspCard(nil)
-			return
-		end
-		if not tonumber(txt) and utf8.len(txt) < 3 then
-			updateEspCard(nil, "اكتب 3 حروف على الأقل")
-			return
-		end
-		local found = findPlayerByThreeChars(txt)
-		if found then
-			updateEspCard(found)
-			if state.espSingleEnabled then
-				refreshEspVisuals()
-			end
-		else
-			updateEspCard(nil, "لم يتم العثور على لاعب")
-		end
-	end)
-end)
-
-local espSingleBtn = Instance.new("TextButton")
-espSingleBtn.Size = UDim2.new(1, -12, 0, 25)
-espSingleBtn.Position = UDim2.new(0, 6, 0, 471)
-espSingleBtn.BackgroundColor3 = T.btnIdle
-espSingleBtn.TextColor3 = T.textMain
-espSingleBtn.TextSize = 11
-espSingleBtn.Font = Enum.Font.GothamBold
-espSingleBtn.Text = "كشف اللاعب • مغلق"
-espSingleBtn.AutoButtonColor = false
-espSingleBtn.ZIndex = 14
-espSingleBtn.Parent = pageTroll
-round(espSingleBtn, 6)
-addBorder(espSingleBtn, T.strokeSubtle, 1, 0.25)
-
-refreshEspButtonsUI = function()
-	safeCall(function()
-		setToggleBtnVisual(espSingleBtn, "كشف اللاعب", state.espSingleEnabled)
-	end)
+local function getHum()
+	local c = player.Character
+	return c and c:FindFirstChildOfClass("Humanoid") or nil
 end
 
-espSingleBtn.MouseButton1Click:Connect(function()
-	safeCall(function()
-		if state.espSingleEnabled then
-			state.espSingleEnabled = false
-			refreshEspButtonsUI()
-			refreshEspVisuals()
-			return
-		end
-		local chosenPlr = findPlayerByThreeChars(espTargetInput.Text) or state.espSingleTarget
-		if not chosenPlr then
-			updateEspCard(nil, "حدد لاعباً في الكشف أولاً أو اكتب 3 حروف")
-			return
-		end
-		updateEspCard(chosenPlr)
-		state.espSingleEnabled = true
-		refreshEspButtonsUI()
-		refreshEspVisuals()
-	end)
-end)
-
-local espAllBtn = Instance.new("TextButton")
-espAllBtn.Size = UDim2.new(1, -12, 0, 25)
-espAllBtn.Position = UDim2.new(0, 6, 0, 500)
-espAllBtn.BackgroundColor3 = T.btnIdle
-espAllBtn.TextColor3 = T.textMain
-espAllBtn.TextSize = 11
-espAllBtn.Font = Enum.Font.GothamBold
-espAllBtn.Text = "كشف الجميع • مغلق"
-espAllBtn.AutoButtonColor = false
-espAllBtn.ZIndex = 14
-espAllBtn.Parent = pageTroll
-round(espAllBtn, 6)
-addBorder(espAllBtn, T.strokeSubtle, 1, 0.25)
-
-local function refreshEspAllButtonUI()
-	safeCall(function()
-		setToggleBtnVisual(espAllBtn, "كشف الجميع", state.espAllEnabled)
-	end)
+local function getHrp()
+	local c = player.Character
+	return c and c:FindFirstChild("HumanoidRootPart") or nil
 end
 
-espAllBtn.MouseButton1Click:Connect(function()
-	safeCall(function()
-		state.espAllEnabled = not state.espAllEnabled
-		refreshEspAllButtonUI()
-		refreshEspVisuals()
-	end)
-end)
-
-pageTroll.CanvasSize = UDim2.new(0, 0, 0, 535)
-
--- ==========================================
--- 3) قائمة الشخصية
--- ==========================================
-local flyToggleBtn = Instance.new("TextButton")
-flyToggleBtn.Size = UDim2.new(1, -12, 0, 24)
-flyToggleBtn.Position = UDim2.new(0, 6, 0, 5)
-flyToggleBtn.BackgroundColor3 = T.btnIdle
-flyToggleBtn.TextColor3 = T.textMain
-flyToggleBtn.TextSize = 11
-flyToggleBtn.Font = Enum.Font.GothamBold
-flyToggleBtn.Text = "طيران الشخصية • مغلق"
-flyToggleBtn.AutoButtonColor = false
-flyToggleBtn.ZIndex = 14
-flyToggleBtn.Parent = pageChar
-round(flyToggleBtn, 6)
-addBorder(flyToggleBtn, T.strokeSubtle, 1, 0.25)
-
-local function cleanupFly()
-	safeCall(function()
-		if flyBV then pcall(function() flyBV:Destroy() end) flyBV = nil end
-		if flyBG then pcall(function() flyBG:Destroy() end) flyBG = nil end
-		local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-		if hum then hum.PlatformStand = false end
-	end)
+local function getCam()
+	return workspace.CurrentCamera
 end
 
-flyToggleBtn.MouseButton1Click:Connect(function()
-	safeCall(function()
-		state.flyEnabled = not state.flyEnabled
-		setToggleBtnVisual(flyToggleBtn, "طيران الشخصية", state.flyEnabled)
-		if state.flyEnabled then
-			local hrp = getMyHrp()
-			if hrp then
-				cleanupFly()
-				flyBV = Instance.new("BodyVelocity")
-				flyBV.MaxForce = Vector3.new(9e9, 9e9, 9e9)
-				flyBV.Velocity = Vector3.zero
-				flyBV.Parent = hrp
-				flyBG = Instance.new("BodyGyro")
-				flyBG.MaxTorque = Vector3.new(9e9, 9e9, 9e9)
-				flyBG.P = 9e4
-				flyBG.CFrame = hrp.CFrame
-				flyBG.Parent = hrp
-			end
-		else
-			cleanupFly()
-		end
-	end)
-end)
-
-local noclipBtn = Instance.new("TextButton")
-noclipBtn.Size = UDim2.new(1, -12, 0, 24)
-noclipBtn.Position = UDim2.new(0, 6, 0, 32)
-noclipBtn.BackgroundColor3 = T.btnIdle
-noclipBtn.TextColor3 = T.textMain
-noclipBtn.TextSize = 11
-noclipBtn.Font = Enum.Font.GothamBold
-noclipBtn.Text = "اختراق الجدران • مغلق"
-noclipBtn.AutoButtonColor = false
-noclipBtn.ZIndex = 14
-noclipBtn.Parent = pageChar
-round(noclipBtn, 6)
-addBorder(noclipBtn, T.strokeSubtle, 1, 0.25)
-
-local function restoreCollisions()
-	safeCall(function()
-		local char = player.Character
-		if not char then return end
-		for part, oldVal in pairs(savedCanCollide) do
-			if part and part.Parent and part:IsA("BasePart") then part.CanCollide = oldVal end
-		end
-		savedCanCollide = {}
-	end)
+--------------------------------------------------------------------
+-- EFFECT IMPLEMENTATIONS (each one restores state when turned off)
+--------------------------------------------------------------------
+-- Fly
+local flyBV, flyBG
+local function setFly(on)
+	if not on then
+		if flyBV then flyBV:Destroy() flyBV = nil end
+		if flyBG then flyBG:Destroy() flyBG = nil end
+		local h = getHum()
+		if h then h.PlatformStand = false end
+		return
+	end
+	local root = getHrp()
+	if not root then
+		notify("لا توجد شخصية حالياً")
+		return
+	end
+	flyBV = make("BodyVelocity", {
+		MaxForce = Vector3.new(1e9, 1e9, 1e9),
+		Velocity = Vector3.zero,
+		Parent = root,
+	})
+	flyBG = make("BodyGyro", {
+		MaxTorque = Vector3.new(1e9, 1e9, 1e9),
+		P = 9e4,
+		CFrame = root.CFrame,
+		Parent = root,
+	})
+	local h = getHum()
+	if h then h.PlatformStand = true end
 end
 
-noclipBtn.MouseButton1Click:Connect(function()
-	safeCall(function()
-		state.noclipEnabled = not state.noclipEnabled
-		setToggleBtnVisual(noclipBtn, "اختراق الجدران", state.noclipEnabled)
-		if state.noclipEnabled then
-			savedCanCollide = {}
-			local char = player.Character
-			if char then
-				for _, part in ipairs(char:GetDescendants()) do
-					if part:IsA("BasePart") then savedCanCollide[part] = part.CanCollide end
-				end
-			end
-		else
-			restoreCollisions()
-		end
-	end)
-end)
-
-local spinToggleBtn = Instance.new("TextButton")
-spinToggleBtn.Size = UDim2.new(1, -12, 0, 24)
-spinToggleBtn.Position = UDim2.new(0, 6, 0, 59)
-spinToggleBtn.BackgroundColor3 = T.btnIdle
-spinToggleBtn.TextColor3 = T.textMain
-spinToggleBtn.TextSize = 11
-spinToggleBtn.Font = Enum.Font.GothamBold
-spinToggleBtn.Text = "دوران الشخصية • مغلق"
-spinToggleBtn.AutoButtonColor = false
-spinToggleBtn.ZIndex = 14
-spinToggleBtn.Parent = pageChar
-round(spinToggleBtn, 6)
-addBorder(spinToggleBtn, T.strokeSubtle, 1, 0.25)
-
-spinToggleBtn.MouseButton1Click:Connect(function()
-	safeCall(function()
-		state.spinEnabled = not state.spinEnabled
-		setToggleBtnVisual(spinToggleBtn, "دوران الشخصية", state.spinEnabled)
-	end)
-end)
-
-local infJumpBtn = Instance.new("TextButton")
-infJumpBtn.Size = UDim2.new(1, -12, 0, 24)
-infJumpBtn.Position = UDim2.new(0, 6, 0, 86)
-infJumpBtn.BackgroundColor3 = T.btnIdle
-infJumpBtn.TextColor3 = T.textMain
-infJumpBtn.TextSize = 11
-infJumpBtn.Font = Enum.Font.GothamBold
-infJumpBtn.Text = "قفز لا نهائي • مغلق"
-infJumpBtn.AutoButtonColor = false
-infJumpBtn.ZIndex = 14
-infJumpBtn.Parent = pageChar
-round(infJumpBtn, 6)
-addBorder(infJumpBtn, T.strokeSubtle, 1, 0.25)
-
-infJumpBtn.MouseButton1Click:Connect(function()
-	safeCall(function()
-		state.infJumpEnabled = not state.infJumpEnabled
-		setToggleBtnVisual(infJumpBtn, "قفز لا نهائي", state.infJumpEnabled)
-	end)
-end)
-
-UserInputService.JumpRequest:Connect(function()
-	if not state.infJumpEnabled then return end
-	pcall(function()
-		local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-		if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
-	end)
-end)
-
-local function makeStatCard(labelText, yPos, initialVal, onChange)
-	safeCall(function()
-		local card = Instance.new("Frame")
-		card.Size = UDim2.new(1, -12, 0, 39)
-		card.Position = UDim2.new(0, 6, 0, yPos)
-		card.BackgroundColor3 = T.bgCard
-		card.ZIndex = 14
-		card.Parent = pageChar
-		round(card, 7)
-		addBorder(card, T.strokeSubtle, 1, 0.25)
-
-		local lbl = Instance.new("TextLabel")
-		lbl.Size = UDim2.new(1, -8, 0, 13)
-		lbl.Position = UDim2.new(0, 4, 0, 2)
-		lbl.BackgroundTransparency = 1
-		lbl.TextColor3 = T.textMuted
-		lbl.TextSize = 10
-		lbl.Font = Enum.Font.GothamSemibold
-		lbl.Text = labelText .. ": " .. tostring(initialVal)
-		lbl.ZIndex = 15
-		lbl.Parent = card
-
-		local box = Instance.new("TextBox")
-		box.Size = UDim2.new(1, -8, 0, 18)
-		box.Position = UDim2.new(0, 4, 0, 17)
-		box.BackgroundColor3 = T.bgInput
-		box.TextColor3 = T.textMain
-		box.TextSize = 11
-		box.Font = Enum.Font.GothamBold
-		box.Text = tostring(initialVal)
-		box.ClearTextOnFocus = true
-		box.ZIndex = 15
-		box.Parent = card
-		round(box, 5)
-		addBorder(box, T.strokeSubtle, 1, 0.3)
-
-		box.FocusLost:Connect(function()
-			local n = tonumber(box.Text)
-			if n then
-				onChange(n)
-				lbl.Text = labelText .. ": " .. tostring(n)
-				box.Text = tostring(n)
-			else
-				box.Text = tostring(initialVal)
-			end
-		end)
-	end)
+-- Noclip (own character only)
+local noclipSaved = {}
+local function setNoclip(on)
+	if on then return end
+	for part, original in pairs(noclipSaved) do
+		if part.Parent then part.CanCollide = original end
+	end
+	noclipSaved = {}
 end
 
-makeStatCard("سرعة الدوران", 115, state.spinSpeed, function(v) state.spinSpeed = math.clamp(v, 1, 120) end)
-makeStatCard("سرعة الطيران", 157, state.flySpeed, function(v) state.flySpeed = math.clamp(v, 1, 500) end)
-makeStatCard("سرعة المشي", 199, state.walkSpeed, function(v)
-	state.walkSpeed = math.clamp(v, 1, 300)
-	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-	if hum then hum.WalkSpeed = state.walkSpeed end
-end)
-makeStatCard("قوة النط / القفز", 241, state.jumpPower, function(v)
-	state.jumpPower = math.clamp(v, 1, 400)
-	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-	if hum then hum.UseJumpPower = true hum.JumpPower = state.jumpPower end
-end)
-
-local function cleanupBodyFire()
-	safeCall(function()
-		for _, f in ipairs(bodyFireInstances) do
-			if f and f.Parent then pcall(function() f:Destroy() end) end
-		end
-		bodyFireInstances = {}
-	end)
-end
-
-local function getFireColorsByMode(modeKey)
-	if modeKey == "Red" then return Color3.fromRGB(255, 35, 35), Color3.fromRGB(165, 10, 10) end
-	if modeKey == "Black" then return Color3.fromRGB(10, 10, 12), Color3.fromRGB(0, 0, 0) end
-	if modeKey == "White" then return Color3.fromRGB(255, 255, 255), Color3.fromRGB(210, 215, 225) end
-	if modeKey == "Green" then return Color3.fromRGB(45, 240, 105), Color3.fromRGB(15, 130, 55) end
-	if modeKey == "Blue" then return Color3.fromRGB(55, 155, 255), Color3.fromRGB(20, 75, 175) end
-	return Color3.fromRGB(255, 135, 25), Color3.fromRGB(220, 45, 10)
-end
-
-local function applyBodyFire(char)
-	safeCall(function()
-		cleanupBodyFire()
-		if not state.fireEnabled or not char then return end
-		local col, secCol = getFireColorsByMode(state.fireColorMode)
-		for _, part in ipairs(char:GetDescendants()) do
-			if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
-				local fire = Instance.new("Fire")
-				fire.Name = "MQ7BodyFire"
-				fire.Size = 4
-				fire.Heat = 6
-				fire.Color = col
-				fire.SecondaryColor = secCol
-				fire.Parent = part
-				table.insert(bodyFireInstances, fire)
-			end
-		end
-	end)
-end
-
-local fireToggleBtn = Instance.new("TextButton")
-fireToggleBtn.Size = UDim2.new(1, -12, 0, 24)
-fireToggleBtn.Position = UDim2.new(0, 6, 0, 284)
-fireToggleBtn.BackgroundColor3 = T.btnIdle
-fireToggleBtn.TextColor3 = T.textMain
-fireToggleBtn.TextSize = 11
-fireToggleBtn.Font = Enum.Font.GothamBold
-fireToggleBtn.Text = "نار على الجسم • مغلق"
-fireToggleBtn.AutoButtonColor = false
-fireToggleBtn.ZIndex = 14
-fireToggleBtn.Parent = pageChar
-round(fireToggleBtn, 6)
-addBorder(fireToggleBtn, T.strokeSubtle, 1, 0.25)
-
-local fireColorChoices = {
-	{key = "Orange", label = "برتقالي"},
-	{key = "Red", label = "أحمر"},
-	{key = "Black", label = "أسود"},
-	{key = "White", label = "أبيض"},
-	{key = "Green", label = "أخضر"},
-	{key = "Blue", label = "أزرق"}
+-- Fire on own body
+local fireObjs = {}
+local FIRE_COLORS = {
+	Orange = { Color3.fromRGB(255, 135, 25), Color3.fromRGB(220, 45, 10) },
+	Red = { Color3.fromRGB(255, 35, 35), Color3.fromRGB(165, 10, 10) },
+	Black = { Color3.fromRGB(10, 10, 12), Color3.fromRGB(0, 0, 0) },
+	White = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(210, 215, 225) },
+	Green = { Color3.fromRGB(45, 240, 105), Color3.fromRGB(15, 130, 55) },
+	Blue = { Color3.fromRGB(55, 155, 255), Color3.fromRGB(20, 75, 175) },
 }
 
-local fireColorButtonsMap = {}
-local function refreshFireColorButtons()
-	safeCall(function()
-		for _, item in ipairs(fireColorChoices) do
-			local btn = fireColorButtonsMap[item.key]
-			if btn then
-				cleanAnyHalo(btn)
-				btn.BackgroundColor3 = T.btnIdle
-				btn.TextColor3 = T.textMain
-				local st = btn:FindFirstChildOfClass("UIStroke")
-				if st then
-					st.Color = T.strokeSubtle
-					st.Thickness = 1
-				end
-			end
+local function clearFire()
+	for _, f in ipairs(fireObjs) do
+		if f.Parent then f:Destroy() end
+	end
+	fireObjs = {}
+end
+
+local function applyFire()
+	clearFire()
+	if not S.fire then return end
+	local c = player.Character
+	if not c then return end
+	local pair = FIRE_COLORS[S.fireColor] or FIRE_COLORS.Orange
+	for _, part in ipairs(c:GetDescendants()) do
+		if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
+			table.insert(fireObjs, make("Fire", {
+				Size = 4,
+				Heat = 6,
+				Color = pair[1],
+				SecondaryColor = pair[2],
+				Parent = part,
+			}))
 		end
-		if state.fireEnabled and player.Character then
-			applyBodyFire(player.Character)
-		end
-	end)
+	end
 end
 
-fireToggleBtn.MouseButton1Click:Connect(function()
-	safeCall(function()
-		state.fireEnabled = not state.fireEnabled
-		if state.fireEnabled and state.fireColorMode == "None" then state.fireColorMode = "Orange" end
-		setToggleBtnVisual(fireToggleBtn, "نار على الجسم", state.fireEnabled)
-		if state.fireEnabled then applyBodyFire(player.Character) else cleanupBodyFire() end
-		refreshFireColorButtons()
-	end)
-end)
+-- Walk trail on own root part
+local TRAIL_COLORS = {
+	Red = Color3.fromRGB(255, 50, 50),
+	Blue = Color3.fromRGB(60, 155, 255),
+	Green = Color3.fromRGB(60, 235, 120),
+	Purple = Color3.fromRGB(185, 80, 255),
+	Pink = Color3.fromRGB(255, 110, 185),
+	White = Color3.fromRGB(255, 255, 255),
+	Orange = Color3.fromRGB(255, 140, 35),
+	Yellow = Color3.fromRGB(255, 230, 50),
+}
+local trailObj, trailA0, trailA1
 
-local fireColorsBar = Instance.new("Frame")
-fireColorsBar.Size = UDim2.new(1, -12, 0, 46)
-fireColorsBar.Position = UDim2.new(0, 6, 0, 311)
-fireColorsBar.BackgroundColor3 = T.bgCard
-fireColorsBar.ZIndex = 14
-fireColorsBar.Parent = pageChar
-round(fireColorsBar, 7)
-addBorder(fireColorsBar, T.strokeSubtle, 1, 0.25)
-
-for idx, item in ipairs(fireColorChoices) do
-	local colIndex = (idx - 1) % 3
-	local rowIndex = math.floor((idx - 1) / 3)
-	local fb = Instance.new("TextButton")
-	fb.Size = UDim2.new(1 / 3, -4, 0, 18)
-	fb.Position = UDim2.new(colIndex / 3, 2, 0, 3 + rowIndex * 21)
-	fb.BackgroundColor3 = T.btnIdle
-	fb.TextColor3 = T.textMain
-	fb.TextSize = 10
-	fb.Font = Enum.Font.GothamBold
-	fb.Text = item.label
-	fb.AutoButtonColor = false
-	fb.ZIndex = 15
-	fb.Parent = fireColorsBar
-	round(fb, 5)
-	addBorder(fb, T.strokeSubtle, 1, 0.25)
-	fireColorButtonsMap[item.key] = fb
-	fb.MouseButton1Click:Connect(function()
-		safeCall(function()
-			state.fireColorMode = item.key
-			if not state.fireEnabled then
-				state.fireEnabled = true
-				setToggleBtnVisual(fireToggleBtn, "نار على الجسم", true)
-			end
-			refreshFireColorButtons()
-		end)
-	end)
+local function clearTrail()
+	for _, o in ipairs({ trailObj, trailA0, trailA1 }) do
+		if o then o:Destroy() end
+	end
+	trailObj, trailA0, trailA1 = nil, nil, nil
 end
 
-refreshFireColorButtons()
-
-local function cleanupLocalTrail()
-	safeCall(function()
-		if localTrailObj then pcall(function() localTrailObj:Destroy() end) localTrailObj = nil end
-		if localTrailAtt0 then pcall(function() localTrailAtt0:Destroy() end) localTrailAtt0 = nil end
-		if localTrailAtt1 then pcall(function() localTrailAtt1:Destroy() end) localTrailAtt1 = nil end
-	end)
+local function updateTrailColor(hue)
+	if not trailObj then return end
+	if S.trailColor == "Rainbow" then
+		local h = hue or 0
+		trailObj.Color = ColorSequence.new(
+			Color3.fromHSV(h % 1, 0.95, 1),
+			Color3.fromHSV((h + 0.3) % 1, 0.95, 1)
+		)
+	else
+		local c = TRAIL_COLORS[S.trailColor] or TRAIL_COLORS.Red
+		trailObj.Color = ColorSequence.new(c, c)
+	end
 end
 
-local function getSelectedColorValue()
-	if state.trailColorMode == "Red" then return Color3.fromRGB(255, 50, 50) end
-	if state.trailColorMode == "Blue" then return Color3.fromRGB(60, 155, 255) end
-	if state.trailColorMode == "Green" then return Color3.fromRGB(60, 235, 120) end
-	if state.trailColorMode == "Purple" then return Color3.fromRGB(185, 80, 255) end
-	if state.trailColorMode == "Pink" then return Color3.fromRGB(255, 110, 185) end
-	if state.trailColorMode == "Black" then return Color3.fromRGB(0, 0, 0) end
-	if state.trailColorMode == "White" then return Color3.fromRGB(255, 255, 255) end
-	if state.trailColorMode == "Orange" then return Color3.fromRGB(255, 140, 35) end
-	if state.trailColorMode == "Yellow" then return Color3.fromRGB(255, 230, 50) end
-	return Color3.fromRGB(220, 220, 230)
-end
-
-local function applyLocalTrailColor()
-	safeCall(function()
-		if not localTrailObj then return end
-		if state.trailColorMode == "Rainbow" then
-			local c1 = Color3.fromHSV(state.trailHue % 1, 0.95, 1)
-			local c2 = Color3.fromHSV((state.trailHue + 0.3) % 1, 0.95, 1)
-			localTrailObj.Color = ColorSequence.new(c1, c2)
-		else
-			local col = getSelectedColorValue()
-			localTrailObj.Color = ColorSequence.new(col, col)
-		end
-	end)
-end
-
-local function setupLocalTrail(char)
-	safeCall(function()
-		cleanupLocalTrail()
-		if not state.trailEnabled or not char then return end
-		local hrp = char:FindFirstChild("HumanoidRootPart")
-		if not hrp then return end
-
-		local a0 = Instance.new("Attachment")
-		a0.Name = "MQ7LocalTrailA0"
-		a0.Position = Vector3.new(0, 1.35, 0)
-		a0.Parent = hrp
-
-		local a1 = Instance.new("Attachment")
-		a1.Name = "MQ7LocalTrailA1"
-		a1.Position = Vector3.new(0, -1.65, 0)
-		a1.Parent = hrp
-
-		local tr = Instance.new("Trail")
-		tr.Name = "MQ7LocalWalkTrail"
-		tr.Attachment0 = a0
-		tr.Attachment1 = a1
-		tr.Lifetime = 0.75
-		tr.MinLength = 0.02
-		tr.Enabled = false
-		tr.LightEmission = (state.trailColorMode == "Black") and 0 or 0.45
-		tr.Transparency = NumberSequence.new({
+local function applyTrail()
+	clearTrail()
+	if not S.trail then return end
+	local root = getHrp()
+	if not root then return end
+	trailA0 = make("Attachment", { Position = Vector3.new(0, 1.35, 0), Parent = root })
+	trailA1 = make("Attachment", { Position = Vector3.new(0, -1.65, 0), Parent = root })
+	trailObj = make("Trail", {
+		Attachment0 = trailA0,
+		Attachment1 = trailA1,
+		Lifetime = 0.75,
+		MinLength = 0.02,
+		Enabled = false,
+		LightEmission = 0.45,
+		WidthScale = NumberSequence.new(1.15, 0.1),
+		Transparency = NumberSequence.new({
 			NumberSequenceKeypoint.new(0, 0.05),
 			NumberSequenceKeypoint.new(0.7, 0.45),
-			NumberSequenceKeypoint.new(1, 1)
-		})
-		tr.WidthScale = NumberSequence.new(1.15, 0.1)
-		tr.Parent = hrp
+			NumberSequenceKeypoint.new(1, 1),
+		}),
+		Parent = root,
+	})
+	updateTrailColor(0)
+end
 
-		localTrailAtt0 = a0
-		localTrailAtt1 = a1
-		localTrailObj = tr
-		applyLocalTrailColor()
+-- Lighting: fullbright / shadows (local visuals only)
+local lightOrig, shadowOrig
+local function setFullbright(on)
+	if on then
+		if not lightOrig then
+			lightOrig = { b = Lighting.Brightness, a = Lighting.Ambient, oa = Lighting.OutdoorAmbient }
+		end
+		Lighting.Brightness = 2
+		Lighting.Ambient = Color3.new(1, 1, 1)
+		Lighting.OutdoorAmbient = Color3.new(1, 1, 1)
+	elseif lightOrig then
+		Lighting.Brightness = lightOrig.b
+		Lighting.Ambient = lightOrig.a
+		Lighting.OutdoorAmbient = lightOrig.oa
+		lightOrig = nil
+	end
+end
+
+local function setShadows(noShadowsOn)
+	if noShadowsOn then
+		if shadowOrig == nil then shadowOrig = Lighting.GlobalShadows end
+		Lighting.GlobalShadows = false
+	elseif shadowOrig ~= nil then
+		Lighting.GlobalShadows = shadowOrig
+		shadowOrig = nil
+	end
+end
+
+-- Particle reduction for performance (other players' emitters)
+local lagOrig = setmetatable({}, { __mode = "k" })
+local function reduceParticle(obj)
+	if not obj:IsA("ParticleEmitter") then return end
+	local c = player.Character
+	if c and obj:IsDescendantOf(c) then return end
+	if lagOrig[obj] == nil then lagOrig[obj] = obj.Rate end
+	obj.Rate = math.min(obj.Rate, 5)
+end
+
+local function setLag(on)
+	if on then
+		for _, o in ipairs(workspace:GetDescendants()) do
+			safe(reduceParticle, o)
+		end
+	else
+		for o, rate in pairs(lagOrig) do
+			if o.Parent then o.Rate = rate end
+		end
+		lagOrig = setmetatable({}, { __mode = "k" })
+	end
+end
+
+-- Camera zoom / first person (local camera settings)
+local origMaxZoom
+local function setMaxZoom(on)
+	if on then
+		if origMaxZoom == nil then origMaxZoom = player.CameraMaxZoomDistance end
+		player.CameraMaxZoomDistance = 1000
+	elseif origMaxZoom ~= nil then
+		player.CameraMaxZoomDistance = origMaxZoom
+		origMaxZoom = nil
+	end
+end
+
+local function setFirstPerson(on)
+	player.CameraMode = on and Enum.CameraMode.LockFirstPerson or Enum.CameraMode.Classic
+end
+
+-- Humanoid state toggles (sit / ragdoll)
+local function applyHumanoidStates()
+	local h = getHum()
+	if not h then return end
+	safe(function() h:SetStateEnabled(Enum.HumanoidStateType.Seated, not S.antiSit) end)
+	local ragOff = S.antiRagdoll
+	safe(function()
+		h:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, not ragOff)
+		h:SetStateEnabled(Enum.HumanoidStateType.FallingDown, not ragOff)
+		h:SetStateEnabled(Enum.HumanoidStateType.Physics, not ragOff)
 	end)
 end
 
-local trailToggleBtn = Instance.new("TextButton")
-trailToggleBtn.Size = UDim2.new(1, -12, 0, 24)
-trailToggleBtn.Position = UDim2.new(0, 6, 0, 361)
-trailToggleBtn.BackgroundColor3 = T.btnIdle
-trailToggleBtn.TextColor3 = T.textMain
-trailToggleBtn.TextSize = 11
-trailToggleBtn.Font = Enum.Font.GothamBold
-trailToggleBtn.Text = "أثر المشي • مغلق"
-trailToggleBtn.AutoButtonColor = false
-trailToggleBtn.ZIndex = 14
-trailToggleBtn.Parent = pageChar
-round(trailToggleBtn, 6)
-addBorder(trailToggleBtn, T.strokeSubtle, 1, 0.25)
-
-local colorChoices = {
-	{key = "Red", label = "أحمر"},
-	{key = "Blue", label = "أزرق"},
-	{key = "Green", label = "أخضر"},
-	{key = "Purple", label = "بنفسجي"},
-	{key = "Pink", label = "وردي"},
-	{key = "Black", label = "أسود"},
-	{key = "White", label = "أبيض"},
-	{key = "Orange", label = "برتقالي"},
-	{key = "Yellow", label = "أصفر"},
-	{key = "Rainbow", label = "رينبو"}
-}
-
-local colorButtonsMap = {}
-local function refreshTrailColorButtons()
-	safeCall(function()
-		for _, item in ipairs(colorChoices) do
-			local btn = colorButtonsMap[item.key]
-			if btn then
-				cleanAnyHalo(btn)
-				btn.BackgroundColor3 = T.btnIdle
-				btn.TextColor3 = T.textMain
-				local st = btn:FindFirstChildOfClass("UIStroke")
-				if st then
-					st.Color = T.strokeSubtle
-					st.Thickness = 1
-				end
-			end
-		end
-		if localTrailObj then
-			localTrailObj.LightEmission = (state.trailColorMode == "Black") and 0 or 0.45
-		end
-		applyLocalTrailColor()
-	end)
+local function teleportToSpawn()
+	local root = getHrp()
+	if not root then
+		notify("لا توجد شخصية حالياً")
+		return
+	end
+	local spawn = workspace:FindFirstChildWhichIsA("SpawnLocation", true)
+	if not spawn then
+		notify("لم يتم العثور على نقطة ظهور")
+		return
+	end
+	root.AssemblyLinearVelocity = Vector3.zero
+	root.CFrame = spawn.CFrame + Vector3.new(0, 5, 0)
+	notify("تم النقل إلى نقطة الظهور")
 end
 
-trailToggleBtn.MouseButton1Click:Connect(function()
-	safeCall(function()
-		state.trailEnabled = not state.trailEnabled
-		if state.trailEnabled and state.trailColorMode == "None" then state.trailColorMode = "Red" end
-		setToggleBtnVisual(trailToggleBtn, "أثر المشي", state.trailEnabled)
-		if state.trailEnabled then setupLocalTrail(player.Character) else cleanupLocalTrail() end
-		refreshTrailColorButtons()
+local function resetCharacter()
+	local h = getHum()
+	if h then h.Health = 0 end
+end
+
+local function pingText()
+	local ok, v = pcall(function()
+		return Stats.Network.ServerStatsItem["Data Ping"]:GetValueString()
 	end)
+	return ok and tostring(v) or "--"
+end
+
+--------------------------------------------------------------------
+-- CLEANUP HOOKS (restore everything when the panel is re-run or closed)
+--------------------------------------------------------------------
+table.insert(cleanupHooks, function()
+	setFly(false)
+	setNoclip(false)
+	clearFire()
+	clearTrail()
+	setFullbright(false)
+	setShadows(false)
+	setLag(false)
+	setMaxZoom(false)
+	setFirstPerson(false)
 end)
 
-local trailColorsBar = Instance.new("Frame")
-trailColorsBar.Size = UDim2.new(1, -12, 0, 102)
-trailColorsBar.Position = UDim2.new(0, 6, 0, 389)
-trailColorsBar.BackgroundColor3 = T.bgCard
-trailColorsBar.ZIndex = 14
-trailColorsBar.Parent = pageChar
-round(trailColorsBar, 7)
-addBorder(trailColorsBar, T.strokeSubtle, 1, 0.25)
+--------------------------------------------------------------------
+-- ROOT WINDOW
+--------------------------------------------------------------------
+local isMobile = UserInputService.TouchEnabled and not UserInputService.MouseEnabled
 
-for idx, item in ipairs(colorChoices) do
-	local colIndex = (idx - 1) % 2
-	local rowIndex = math.floor((idx - 1) / 2)
-	local cb = Instance.new("TextButton")
-	cb.Size = UDim2.new(0.5, -5, 0, 17)
-	cb.Position = UDim2.new(colIndex * 0.5, (colIndex == 0) and 3 or 2, 0, 3 + rowIndex * 19)
-	cb.BackgroundColor3 = T.btnIdle
-	cb.TextColor3 = T.textMain
-	cb.TextSize = 10
-	cb.Font = Enum.Font.GothamBold
-	cb.Text = item.label
-	cb.AutoButtonColor = false
-	cb.ZIndex = 15
-	cb.Parent = trailColorsBar
-	round(cb, 5)
-	addBorder(cb, T.strokeSubtle, 1, 0.25)
-	colorButtonsMap[item.key] = cb
-	cb.MouseButton1Click:Connect(function()
-		safeCall(function()
-			state.trailColorMode = item.key
-			if not state.trailEnabled then
-				state.trailEnabled = true
-				setToggleBtnVisual(trailToggleBtn, "أثر المشي", true)
-				setupLocalTrail(player.Character)
-			end
-			refreshTrailColorButtons()
-		end)
-	end)
+local gui = make("ScreenGui", {
+	Name = "ALAWI_PANEL",
+	ResetOnSpawn = false,
+	IgnoreGuiInset = true,
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+	DisplayOrder = 999,
+	Parent = playerGui,
+})
+
+local function viewport()
+	local cm = getCam()
+	local v = cm and cm.ViewportSize or Vector2.new(1280, 720)
+	if v.X < 10 then v = Vector2.new(1280, 720) end
+	return v
 end
 
-refreshTrailColorButtons()
-
--- ==========================================
--- 4) قائمة المضادات
--- ==========================================
-local antiButtons = {}
-
-local function applyAntiLagOptimization(enabled)
-	safeCall(function()
-		if not enabled then return end
-		for _, obj in ipairs(workspace:GetDescendants()) do
-			if obj:IsA("ParticleEmitter") then
-				if not string.find(obj.Name, "MQ7", 1, true) then
-					pcall(function() obj.Rate = math.min(obj.Rate, 5) end)
-				end
-			end
-		end
-	end)
+local function defaultSize()
+	local v = viewport()
+	if isMobile then
+		return math.min(v.X - 12, 560), math.min(v.Y - 24, 380)
+	end
+	return math.min(v.X - 24, 640), math.min(v.Y - 24, 440)
 end
 
-local function setOldAntiState(flagName, enabled)
-	safeCall(function()
-		state[flagName] = enabled
-		local btn = antiButtons[flagName]
-		if btn then
-			cleanAnyHalo(btn)
-			btn.BackgroundColor3 = T.btnIdle
-			btn.TextColor3 = T.textMain
-			btn.Text = btn:GetAttribute("BaseLabel") .. " • " .. (enabled and "مفعل" or "مغلق")
-			local st = btn:FindFirstChildOfClass("UIStroke")
-			if st then
-				st.Color = T.strokeSubtle
-				st.Thickness = 1
-			end
-		end
-		if flagName == "antiLag" and enabled then
-			applyAntiLagOptimization(true)
-		end
-	end)
+local function clampWindow(w, h)
+	local v = viewport()
+	w = math.clamp(w, 300, math.max(300, v.X - 8))
+	h = math.clamp(h, 240, math.max(240, v.Y - 8))
+	return math.floor(w), math.floor(h)
 end
 
-local function makeOldAntiBtn(labelText, yPos, flagName)
-	local b = Instance.new("TextButton")
-	b.Size = UDim2.new(1, -12, 0, 25)
-	b.Position = UDim2.new(0, 6, 0, yPos)
-	b.BackgroundColor3 = T.btnIdle
-	b.TextColor3 = T.textMain
-	b.TextSize = 11
-	b.Font = Enum.Font.GothamBold
-	b.Text = labelText .. " • مغلق"
-	b.AutoButtonColor = false
-	b.ZIndex = 14
-	b.Parent = pageAnti
-	b:SetAttribute("BaseLabel", labelText)
-	round(b, 6)
-	addBorder(b, T.strokeSubtle, 1, 0.25)
-	antiButtons[flagName] = b
+window = make("Frame", {
+	Name = "Window",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.fromOffset(640, 440),
+	BorderSizePixel = 0,
+	Visible = false,
+	ClipsDescendants = true,
+	Parent = gui,
+})
+paint(window, "BackgroundColor3", "bg")
+corner(window, 14)
+local windowStroke = stroke(window, "accent", 1.6, 0.1)
+table.insert(gradients, make("UIGradient", { Parent = windowStroke }))
 
-	b.MouseButton1Click:Connect(function()
-		local nextVal = not state[flagName]
-		setOldAntiState(flagName, nextVal)
-		if flagName == "antiVoid" and nextVal then
-			local hrp = getMyHrp()
-			if hrp and hrp.Position.Y > -25 then state.lastSafeCFrame = hrp.CFrame end
-		end
-	end)
+-- Header
+header = make("Frame", {
+	Size = UDim2.new(1, 0, 0, 40),
+	BorderSizePixel = 0,
+	Parent = window,
+})
+paint(header, "BackgroundColor3", "panel")
+
+local logo = make("Frame", {
+	Size = UDim2.fromOffset(26, 26),
+	Position = UDim2.fromOffset(8, 7),
+	BorderSizePixel = 0,
+	Parent = header,
+})
+paint(logo, "BackgroundColor3", "accent")
+corner(logo, 7)
+label(logo, "A", 14, Enum.Font.Arcade, "bg", {
+	Size = UDim2.fromScale(1, 1),
+	TextXAlignment = Enum.TextXAlignment.Center,
+})
+
+local titleLbl = label(header, "ALAWI PANEL", 14, Enum.Font.Arcade, "text", {
+	Position = UDim2.fromOffset(42, 4),
+	Size = UDim2.new(1, -150, 0, 18),
+})
+local subtitleLbl = label(header, "Advanced Luau Environment • مطور علاوي", 9, Enum.Font.GothamMedium, "muted", {
+	Position = UDim2.fromOffset(42, 22),
+	Size = UDim2.new(1, -150, 0, 12),
+})
+
+local function headerBtn(text, x)
+	local b = make("TextButton", {
+		Size = UDim2.fromOffset(24, 24),
+		Position = UDim2.new(1, x, 0.5, -12),
+		Text = text,
+		Font = Enum.Font.GothamBlack,
+		TextSize = 13,
+		Parent = header,
+	})
+	styleBtn(b, 13)
 	return b
 end
+local minBtn = headerBtn("–", -60)
+local closeBtn = headerBtn("×", -30)
 
-makeOldAntiBtn("مضاد جلوس", 5, "antiSit")
-makeOldAntiBtn("مضاد فويد", 33, "antiVoid")
-makeOldAntiBtn("مضاد موت", 61, "antiDeath")
-makeOldAntiBtn("مضاد راقدول", 89, "antiRagdoll")
-makeOldAntiBtn("مضاد تجميد", 117, "antiFreeze")
-makeOldAntiBtn("مضاد بانق", 145, "antiBang")
-makeOldAntiBtn("مضاد لاق", 173, "antiLag")
-makeOldAntiBtn("مضاد AFK", 201, "antiAfk")
+-- Search (filters the active tab)
+searchBox = make("TextBox", {
+	Size = UDim2.new(1, -4, 0, 28),
+	Position = UDim2.fromOffset(0, 0),
+	BorderSizePixel = 0,
+	PlaceholderText = "ابحث في هذه القائمة...",
+	Text = "",
+	Font = Enum.Font.GothamMedium,
+	TextSize = 12,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	ClearTextOnFocus = false,
+})
+corner(searchBox, 7)
+paint(searchBox, "BackgroundColor3", "input")
+paint(searchBox, "TextColor3", "text")
+paint(searchBox, "PlaceholderColor3", "muted")
+make("UIPadding", { PaddingLeft = UDim.new(0, 8), Parent = searchBox })
 
-pcall(function()
-	player.Idled:Connect(function()
-		if state.antiAfk then
-			pcall(function() VirtualUser:CaptureController() VirtualUser:ClickButton2(Vector2.zero) end)
-		end
-	end)
+-- Sidebar
+sidebar = make("ScrollingFrame", {
+	Position = UDim2.fromOffset(6, 46),
+	Size = UDim2.new(0, 128, 1, -74),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	ScrollBarThickness = 0,
+	CanvasSize = UDim2.new(),
+	AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	Parent = window,
+})
+make("UIListLayout", { Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder, Parent = sidebar })
+
+-- Content
+contentArea = make("Frame", {
+	Position = UDim2.fromOffset(140, 46),
+	Size = UDim2.new(1, -146, 1, -74),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	Parent = window,
+})
+searchBox.Parent = contentArea
+
+-- Footer (status + resize handle)
+footer = make("Frame", {
+	Position = UDim2.new(0, 0, 1, -26),
+	Size = UDim2.new(1, 0, 0, 26),
+	BorderSizePixel = 0,
+	Parent = window,
+})
+paint(footer, "BackgroundColor3", "panel")
+statusLabel = label(footer, "ALAWI PANEL v4.0", 10, Enum.Font.GothamMedium, "muted", {
+	Position = UDim2.fromOffset(10, 0),
+	Size = UDim2.new(1, -40, 1, 0),
+})
+local resizeHandle = label(footer, "◢", 14, Enum.Font.GothamMedium, "muted", {
+	Position = UDim2.new(1, -22, 0, 0),
+	Size = UDim2.fromOffset(20, 26),
+	TextXAlignment = Enum.TextXAlignment.Center,
+})
+
+--------------------------------------------------------------------
+-- LAYOUT (responsive: mobile, tablet, PC)
+--------------------------------------------------------------------
+local function applyLayout()
+	local w, h
+	if S.winW > 0 and S.winH > 0 then
+		w, h = S.winW, S.winH
+	else
+		w, h = defaultSize()
+	end
+	w, h = clampWindow(w, h)
+	S.winW, S.winH = w, h
+
+	local sw = (w < 430) and 96 or (isMobile and 110 or 128)
+	window.Size = minimized and UDim2.fromOffset(w, 40) or UDim2.fromOffset(w, h)
+	sidebar.Size = UDim2.new(0, sw, 1, -74)
+	contentArea.Position = UDim2.fromOffset(sw + 14, 46)
+	contentArea.Size = UDim2.new(1, -(sw + 20), 1, -74)
+	subtitleLbl.Visible = w >= 430
+	titleLbl.Size = UDim2.new(1, -150, 0, 18)
+end
+
+local SIZE_PRESETS = { Small = 0.8, Medium = 1, Large = 1.2 }
+local function applyPreset(key)
+	local base = { defaultSize() }
+	local mult = SIZE_PRESETS[key] or 1
+	S.winW, S.winH = clampWindow(base[1] * mult, base[2] * mult)
+	applyLayout()
+end
+
+-- Drag and resize (mouse + touch) through one global input handler
+local activeDrag
+bind(UserInputService.InputChanged, function(input)
+	if not activeDrag or not isMove(input) then return end
+	local d = activeDrag
+	local delta = input.Position - d.start
+	if delta.Magnitude > 5 then d.moved = true end
+	if d.onMove then safe(d.onMove, delta) end
 end)
 
--- ==========================================
--- 5) قائمة الإعدادات
--- ==========================================
-local sizeCard = Instance.new("Frame")
-sizeCard.Size = UDim2.new(1, -12, 0, 68)
-sizeCard.Position = UDim2.new(0, 6, 0, 5)
-sizeCard.BackgroundColor3 = T.bgCard
-sizeCard.ZIndex = 14
-sizeCard.Parent = pageSettings
-round(sizeCard, 8)
-addBorder(sizeCard, T.strokeSubtle, 1, 0.25)
+bind(UserInputService.InputEnded, function(input)
+	if not activeDrag or not isPointer(input) then return end
+	local d = activeDrag
+	activeDrag = nil
+	if d.onEnd then safe(d.onEnd, d.moved) end
+end)
 
-local sizeTitleLbl = Instance.new("TextLabel")
-sizeTitleLbl.Size = UDim2.new(1, -10, 0, 16)
-sizeTitleLbl.Position = UDim2.new(0, 5, 0, 4)
-sizeTitleLbl.BackgroundTransparency = 1
-sizeTitleLbl.TextXAlignment = Enum.TextXAlignment.Right
-sizeTitleLbl.TextColor3 = T.textMain
-sizeTitleLbl.TextSize = 11
-sizeTitleLbl.Font = Enum.Font.GothamBold
-sizeTitleLbl.Text = "حجم السكربت (تصغير / تكبير): 100%"
-sizeTitleLbl.ZIndex = 15
-sizeTitleLbl.Parent = sizeCard
-
-local shrinkBtn = Instance.new("TextButton")
-shrinkBtn.Size = UDim2.new(0.24, -4, 0, 24)
-shrinkBtn.Position = UDim2.new(0, 6, 0, 25)
-shrinkBtn.BackgroundColor3 = T.btnIdle
-shrinkBtn.TextColor3 = T.textMain
-shrinkBtn.TextSize = 11
-shrinkBtn.Font = Enum.Font.GothamBlack
-shrinkBtn.Text = "تصغير -"
-shrinkBtn.AutoButtonColor = false
-shrinkBtn.ZIndex = 15
-shrinkBtn.Parent = sizeCard
-round(shrinkBtn, 6)
-addBorder(shrinkBtn, T.strokeSubtle, 1, 0.25)
-
-local sizeInputBox = Instance.new("TextBox")
-sizeInputBox.Size = UDim2.new(0.48, -6, 0, 24)
-sizeInputBox.Position = UDim2.new(0.26, 0, 0, 25)
-sizeInputBox.BackgroundColor3 = T.bgInput
-sizeInputBox.TextColor3 = T.textMain
-sizeInputBox.TextSize = 11
-sizeInputBox.Font = Enum.Font.GothamBold
-sizeInputBox.Text = "100"
-sizeInputBox.ClearTextOnFocus = true
-sizeInputBox.ZIndex = 15
-sizeInputBox.Parent = sizeCard
-round(sizeInputBox, 6)
-addBorder(sizeInputBox, T.strokeSubtle, 1, 0.25)
-
-local growBtn = Instance.new("TextButton")
-growBtn.Size = UDim2.new(0.24, -4, 0, 24)
-growBtn.Position = UDim2.new(0.76, -2, 0, 25)
-growBtn.BackgroundColor3 = T.btnIdle
-growBtn.TextColor3 = T.textMain
-growBtn.TextSize = 11
-growBtn.Font = Enum.Font.GothamBlack
-growBtn.Text = "تكبير +"
-growBtn.AutoButtonColor = false
-growBtn.ZIndex = 15
-growBtn.Parent = sizeCard
-round(growBtn, 6)
-addBorder(growBtn, T.strokeSubtle, 1, 0.25)
-
-local function applyUiScale(newPercent)
-	safeCall(function()
-		local clamped = math.clamp(math.floor(tonumber(newPercent) or 100), 70, 140)
-		state.uiScalePercent = clamped
-		mainScale.Scale = clamped / 100
-		sizeTitleLbl.Text = "حجم السكربت (تصغير / تكبير): " .. tostring(clamped) .. "%"
-		sizeInputBox.Text = tostring(clamped)
-		local scaledW = BASE_W * (clamped / 100)
-		local scaledH = BASE_H * (clamped / 100)
-		mainFrame.Position = UDim2.new(0.5, -scaledW / 2, 0.5, -scaledH / 2)
+local function makeDraggable(handle, target, onTap)
+	bind(handle.InputBegan, function(input)
+		if not isPointer(input) then return end
+		local sp = target.Position
+		activeDrag = {
+			start = input.Position,
+			moved = false,
+			onMove = function(delta)
+				target.Position = UDim2.new(sp.X.Scale, sp.X.Offset + delta.X, sp.Y.Scale, sp.Y.Offset + delta.Y)
+			end,
+			onEnd = function(moved)
+				if not moved and onTap then onTap() end
+			end,
+		}
 	end)
 end
 
-shrinkBtn.MouseButton1Click:Connect(function() applyUiScale(state.uiScalePercent - 10) end)
-growBtn.MouseButton1Click:Connect(function() applyUiScale(state.uiScalePercent + 10) end)
-sizeInputBox.FocusLost:Connect(function()
-	local n = tonumber(sizeInputBox.Text)
-	if n then applyUiScale(n) else sizeInputBox.Text = tostring(state.uiScalePercent) end
+bind(resizeHandle.InputBegan, function(input)
+	if not isPointer(input) then return end
+	local startW, startH = S.winW, S.winH
+	activeDrag = {
+		start = input.Position,
+		moved = false,
+		onMove = function(delta)
+			S.winW, S.winH = clampWindow(startW + delta.X, startH + delta.Y)
+			if not minimized then applyLayout() end
+		end,
+		onEnd = function() end,
+	}
 end)
 
-local themeCard = Instance.new("Frame")
-themeCard.Size = UDim2.new(1, -12, 0, 148)
-themeCard.Position = UDim2.new(0, 6, 0, 79)
-themeCard.BackgroundColor3 = T.bgCard
-themeCard.ZIndex = 14
-themeCard.Parent = pageSettings
-round(themeCard, 8)
-addBorder(themeCard, T.strokeSubtle, 1, 0.25)
+makeDraggable(header, window)
 
-local themeTitleLbl = Instance.new("TextLabel")
-themeTitleLbl.Size = UDim2.new(1, -10, 0, 16)
-themeTitleLbl.Position = UDim2.new(0, 5, 0, 4)
-themeTitleLbl.BackgroundTransparency = 1
-themeTitleLbl.TextXAlignment = Enum.TextXAlignment.Right
-themeTitleLbl.TextColor3 = T.textMain
-themeTitleLbl.TextSize = 11
-themeTitleLbl.Font = Enum.Font.GothamBold
-themeTitleLbl.Text = "لون السكربت: أسود"
-themeTitleLbl.ZIndex = 15
-themeTitleLbl.Parent = themeCard
+--------------------------------------------------------------------
+-- OPEN / CLOSE / MINIMIZE
+--------------------------------------------------------------------
+local function setOpen(v)
+	isOpen = v
+	if v then
+		window.Visible = true
+		window.Position = UDim2.new(0.5, 0, 0.5, 14)
+		tw(window, { Position = UDim2.fromScale(0.5, 0.5) }, 0.25)
+	else
+		tw(window, { Position = UDim2.new(0.5, 0, 0.5, 14) }, 0.18)
+		task.delay(0.2, function()
+			if not isOpen then window.Visible = false end
+		end)
+	end
+end
 
-local scriptThemes = {
-	{
-		key = "Black",
-		label = "أسود",
-		bgWindow = Color3.fromRGB(0, 0, 0),
-		bgPanel = Color3.fromRGB(4, 4, 5),
-		bgCard = Color3.fromRGB(9, 9, 11),
-		bgInput = Color3.fromRGB(2, 2, 3),
-		btnIdle = Color3.fromRGB(13, 13, 16),
-		btnActive = Color3.fromRGB(13, 13, 16),
-		strokeSubtle = Color3.fromRGB(42, 42, 48),
-		strokeBright = Color3.fromRGB(235, 238, 245),
-		textMain = Color3.fromRGB(252, 252, 255),
-		textMuted = Color3.fromRGB(165, 168, 180)
-	},
-	{
-		key = "Obsidian",
-		label = "داكن أزرق",
-		bgWindow = Color3.fromRGB(11, 12, 16),
-		bgPanel = Color3.fromRGB(16, 18, 24),
-		bgCard = Color3.fromRGB(23, 26, 35),
-		bgInput = Color3.fromRGB(9, 10, 14),
-		btnIdle = Color3.fromRGB(28, 32, 43),
-		btnActive = Color3.fromRGB(28, 32, 43),
-		strokeSubtle = Color3.fromRGB(48, 55, 74),
-		strokeBright = Color3.fromRGB(130, 170, 255),
-		textMain = Color3.fromRGB(245, 248, 255),
-		textMuted = Color3.fromRGB(155, 164, 188)
-	},
-	{
-		key = "Red",
-		label = "أحمر",
-		bgWindow = Color3.fromRGB(24, 8, 10),
-		bgPanel = Color3.fromRGB(34, 11, 14),
-		bgCard = Color3.fromRGB(46, 15, 19),
-		bgInput = Color3.fromRGB(18, 6, 8),
-		btnIdle = Color3.fromRGB(58, 18, 23),
-		btnActive = Color3.fromRGB(58, 18, 23),
-		strokeSubtle = Color3.fromRGB(120, 34, 42),
-		strokeBright = Color3.fromRGB(255, 95, 105),
-		textMain = Color3.fromRGB(255, 242, 243),
-		textMuted = Color3.fromRGB(225, 165, 170)
-	},
-	{
-		key = "Green",
-		label = "أخضر",
-		bgWindow = Color3.fromRGB(8, 22, 14),
-		bgPanel = Color3.fromRGB(12, 32, 20),
-		bgCard = Color3.fromRGB(16, 44, 27),
-		bgInput = Color3.fromRGB(6, 17, 11),
-		btnIdle = Color3.fromRGB(21, 56, 35),
-		btnActive = Color3.fromRGB(21, 56, 35),
-		strokeSubtle = Color3.fromRGB(42, 105, 66),
-		strokeBright = Color3.fromRGB(95, 235, 145),
-		textMain = Color3.fromRGB(240, 255, 246),
-		textMuted = Color3.fromRGB(165, 225, 185)
-	},
-	{
-		key = "Yellow",
-		label = "أصفر",
-		bgWindow = Color3.fromRGB(24, 21, 8),
-		bgPanel = Color3.fromRGB(34, 30, 11),
-		bgCard = Color3.fromRGB(46, 40, 15),
-		bgInput = Color3.fromRGB(18, 16, 6),
-		btnIdle = Color3.fromRGB(58, 50, 18),
-		btnActive = Color3.fromRGB(58, 50, 18),
-		strokeSubtle = Color3.fromRGB(125, 105, 32),
-		strokeBright = Color3.fromRGB(255, 225, 75),
-		textMain = Color3.fromRGB(255, 252, 235),
-		textMuted = Color3.fromRGB(230, 215, 155)
-	},
-	{
-		key = "Gray",
-		label = "رمادي",
-		bgWindow = Color3.fromRGB(48, 50, 56),
-		bgPanel = Color3.fromRGB(60, 62, 70),
-		bgCard = Color3.fromRGB(74, 77, 86),
-		bgInput = Color3.fromRGB(38, 40, 45),
-		btnIdle = Color3.fromRGB(86, 89, 99),
-		btnActive = Color3.fromRGB(86, 89, 99),
-		strokeSubtle = Color3.fromRGB(115, 119, 132),
-		strokeBright = Color3.fromRGB(235, 238, 245),
-		textMain = Color3.fromRGB(250, 252, 255),
-		textMuted = Color3.fromRGB(195, 200, 212)
-	}
+local function setMinimized(v)
+	minimized = v
+	sidebar.Visible = not v
+	contentArea.Visible = not v
+	footer.Visible = not v
+	minBtn.Text = v and "+" or "–"
+	applyLayout()
+end
+
+minBtn.MouseButton1Click:Connect(function() setMinimized(not minimized) end)
+closeBtn.MouseButton1Click:Connect(function() setOpen(false) end)
+
+--------------------------------------------------------------------
+-- ROW BUILDERS
+--------------------------------------------------------------------
+local function nextOrder(tab)
+	local rec = rowsByTab[tab]
+	return #rec + 1
+end
+
+local function makeRow(tab, name, desc, h, rightW)
+	local row = make("Frame", {
+		Size = UDim2.new(1, -8, 0, h),
+		LayoutOrder = nextOrder(tab),
+		BorderSizePixel = 0,
+		Parent = pages[tab],
+	})
+	paint(row, "BackgroundColor3", "card")
+	corner(row, 9)
+	stroke(row, "stroke", 1, 0.35)
+	label(row, name, 12, Enum.Font.GothamBold, "text", {
+		Position = UDim2.fromOffset(10, 6),
+		Size = UDim2.new(1, -(rightW + 18), 0, 16),
+	})
+	label(row, desc, 10, Enum.Font.GothamMedium, "muted", {
+		Position = UDim2.fromOffset(10, 23),
+		Size = UDim2.new(1, -(rightW + 18), 0, math.max(14, h - 26)),
+		TextWrapped = true,
+		TextYAlignment = Enum.TextYAlignment.Top,
+	})
+	table.insert(rowsByTab[tab], { frame = row, name = name, desc = desc })
+	return row
+end
+
+local function addToggle(tab, key, name, desc, apply)
+	local row = makeRow(tab, name, desc, 50, 52)
+	local pill = make("TextButton", {
+		Size = UDim2.fromOffset(42, 22),
+		Position = UDim2.new(1, -52, 0.5, -11),
+		Text = "",
+		AutoButtonColor = false,
+		BorderSizePixel = 0,
+		Parent = row,
+	})
+	corner(pill, 11)
+	stroke(pill, "stroke", 1, 0.2)
+	local knob = make("Frame", { Size = UDim2.fromOffset(16, 16), BorderSizePixel = 0, Parent = pill })
+	corner(knob, 8)
+
+	local function render(instant)
+		local on = S[key] == true
+		local col = on and themeOf.accent or themeOf.input
+		local pos = on and UDim2.fromOffset(23, 3) or UDim2.fromOffset(3, 3)
+		local kcol = on and themeOf.bg or themeOf.muted
+		if instant or S.anim == false then
+			pill.BackgroundColor3 = col
+			knob.Position = pos
+			knob.BackgroundColor3 = kcol
+		else
+			tw(pill, { BackgroundColor3 = col }, 0.15)
+			tw(knob, { Position = pos, BackgroundColor3 = kcol }, 0.15)
+		end
+	end
+
+	local function set(v, silent)
+		S[key] = v and true or false
+		render(silent)
+		if not silent and apply then safe(apply, S[key]) end
+	end
+
+	bind(pill.MouseButton1Click, function() set(not S[key], false) end)
+	table.insert(refreshers, function() render(true) end)
+	controls[key] = { kind = "toggle", set = set, apply = apply }
+	return row
+end
+
+local function addSlider(tab, key, name, desc, minV, maxV, step, apply)
+	local row = makeRow(tab, name, desc, 52, 128)
+	local minus = make("TextButton", {
+		Size = UDim2.fromOffset(26, 24),
+		Position = UDim2.new(1, -126, 0.5, -12),
+		Text = "−",
+		Parent = row,
+	})
+	styleBtn(minus, 14)
+	local valLbl = label(row, "", 11, Enum.Font.GothamBold, "text", {
+		Size = UDim2.fromOffset(46, 24),
+		Position = UDim2.new(1, -98, 0.5, -12),
+		TextXAlignment = Enum.TextXAlignment.Center,
+	})
+	local plus = make("TextButton", {
+		Size = UDim2.fromOffset(26, 24),
+		Position = UDim2.new(1, -48, 0.5, -12),
+		Text = "+",
+		Parent = row,
+	})
+	styleBtn(plus, 14)
+
+	local function set(v, silent)
+		v = math.clamp(math.floor((tonumber(v) or minV) + 0.5), minV, maxV)
+		S[key] = v
+		valLbl.Text = tostring(v)
+		if not silent and apply then safe(apply, v) end
+	end
+
+	bind(minus.MouseButton1Click, function() set((S[key] or minV) - step) end)
+	bind(plus.MouseButton1Click, function() set((S[key] or minV) + step) end)
+	controls[key] = { kind = "slider", set = set, apply = apply }
+	return row
+end
+
+local function addCycle(tab, key, name, desc, options, labelFn, apply)
+	local row = makeRow(tab, name, desc, 50, 120)
+	local b = make("TextButton", {
+		Size = UDim2.fromOffset(110, 28),
+		Position = UDim2.new(1, -120, 0.5, -14),
+		Text = "",
+		Parent = row,
+	})
+	styleBtn(b, 11)
+
+	local function render()
+		b.Text = labelFn and labelFn(S[key]) or tostring(S[key])
+	end
+
+	local function set(v, silent)
+		S[key] = v
+		render()
+		if not silent and apply then safe(apply, v) end
+	end
+
+	bind(b.MouseButton1Click, function()
+		local idx = 1
+		for i, v in ipairs(options) do
+			if v == S[key] then idx = i end
+		end
+		set(options[idx % #options + 1], false)
+	end)
+	table.insert(refreshers, render)
+	controls[key] = { kind = "cycle", set = set, apply = apply }
+	return row
+end
+
+local function addButton(tab, name, desc, text, fn)
+	local row = makeRow(tab, name, desc, 50, 110)
+	local b = make("TextButton", {
+		Size = UDim2.fromOffset(100, 28),
+		Position = UDim2.new(1, -110, 0.5, -14),
+		Text = text,
+		Parent = row,
+	})
+	styleBtn(b, 11)
+	bind(b.MouseButton1Click, function() safe(fn, b) end)
+	return row, b
+end
+
+local function addInfo(tab, name, desc, initial)
+	local row = makeRow(tab, name, desc, 50, 130)
+	local value = label(row, initial or "", 11, Enum.Font.GothamBold, "muted", {
+		Size = UDim2.new(0, 124, 1, 0),
+		Position = UDim2.new(1, -134, 0, 0),
+		TextXAlignment = Enum.TextXAlignment.Right,
+	})
+	return value
+end
+
+-- Card that contains a scrolling list (used by the player list and log)
+local function addListCard(tab, name, desc, h)
+	local row = makeRow(tab, name, desc, h, 0)
+	local list = make("ScrollingFrame", {
+		Position = UDim2.fromOffset(8, 46),
+		Size = UDim2.new(1, -16, 1, -54),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ScrollBarThickness = 3,
+		CanvasSize = UDim2.new(),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		Parent = row,
+	})
+	make("UIListLayout", { Padding = UDim.new(0, 3), SortOrder = Enum.SortOrder.LayoutOrder, Parent = list })
+	return list
+end
+
+--------------------------------------------------------------------
+-- PAGES
+--------------------------------------------------------------------
+local TAB_DEFS = {
+	{ key = "Home", title = "الرئيسية", icon = "⌂" },
+	{ key = "Character", title = "الشخصية", icon = "☺" },
+	{ key = "Anti", title = "المضادات", icon = "⛨" },
+	{ key = "Tools", title = "الأدوات", icon = "⚒" },
+	{ key = "Settings", title = "الإعدادات", icon = "⚙" },
+	{ key = "Credits", title = "الحقوق", icon = "ⓘ" },
 }
 
-local themeButtonsMap = {}
-
-local function applyScriptTheme(themeKey)
-	safeCall(function()
-		local chosen = scriptThemes[1]
-		for _, item in ipairs(scriptThemes) do
-			if item.key == themeKey then
-				chosen = item
-				break
-			end
-		end
-		state.uiThemeKey = chosen.key
-		T.bgWindow = chosen.bgWindow
-		T.bgPanel = chosen.bgPanel
-		T.bgCard = chosen.bgCard
-		T.bgInput = chosen.bgInput
-		T.btnIdle = chosen.btnIdle
-		T.btnActive = chosen.btnIdle
-		T.strokeSubtle = chosen.strokeSubtle
-		T.strokeBright = chosen.strokeBright
-		T.textMain = chosen.textMain
-		T.textMuted = chosen.textMuted
-
-		themeTitleLbl.Text = "لون السكربت: " .. chosen.label
-
-		mainFrame.BackgroundColor3 = T.bgWindow
-		topBar.BackgroundColor3 = T.bgCard
-		sideNav.BackgroundColor3 = T.bgPanel
-		contentArea.BackgroundColor3 = T.bgPanel
-		titlePrefixLabel.TextColor3 = T.strokeBright
-		titleHubLabel.TextColor3 = T.strokeBright
-		miniTopText.TextColor3 = T.strokeBright
-		miniBox.BackgroundColor3 = T.bgWindow
-		miniBottomText.TextColor3 = T.strokeBright
-
-		for _, obj in ipairs(gui:GetDescendants()) do
-			cleanAnyHalo(obj)
-			if obj == closeBtn then
-				obj.BackgroundColor3 = T.btnIdle
-				obj.TextColor3 = Color3.fromRGB(255, 255, 255)
-				local cStroke = obj:FindFirstChildOfClass("UIStroke")
-				if cStroke then cStroke.Color = Color3.fromRGB(255, 255, 255) end
-			elseif obj == miniTopText or obj == miniBottomText or obj == titlePrefixLabel or obj == titleHubLabel then
-				obj.TextColor3 = T.strokeBright
-			elseif obj:IsA("UIStroke") and obj.Parent ~= miniBox and obj.Parent ~= closeBtn then
-				if obj.Parent == mainFrame or obj.Parent == topBar or obj.Parent == cornerAlertFrame then
-					obj.Color = T.strokeBright
-				else
-					obj.Color = T.strokeSubtle
-					obj.Thickness = 1
-				end
-			elseif obj:IsA("Frame") and obj ~= mainFrame and obj ~= topBar and obj ~= sideNav and obj ~= contentArea and obj ~= cornerAlertFrame and obj ~= miniBox and obj ~= titleContainer then
-				obj.BackgroundColor3 = T.bgCard
-			elseif obj:IsA("TextBox") then
-				obj.BackgroundColor3 = T.bgInput
-				obj.TextColor3 = T.textMain
-				obj.PlaceholderColor3 = T.textMuted
-			elseif obj:IsA("TextLabel") then
-				obj.TextColor3 = T.textMain
-			elseif obj:IsA("TextButton") and obj ~= miniBox and obj ~= closeBtn then
-				obj.BackgroundColor3 = T.btnIdle
-				obj.TextColor3 = T.textMain
-			end
-		end
-
-		for _, item in ipairs(scriptThemes) do
-			local tb = themeButtonsMap[item.key]
-			if tb then
-				tb.BackgroundColor3 = T.btnIdle
-				tb.TextColor3 = T.textMain
-				local st = tb:FindFirstChildOfClass("UIStroke")
-				if st then
-					st.Color = T.strokeSubtle
-					st.Thickness = 1
-				end
-			end
-		end
-
-		refreshNavActiveUI(currentNavIndex)
-		refreshTrollButtonsText()
-		for flagName, aBtn in pairs(antiButtons) do
-			aBtn.BackgroundColor3 = T.btnIdle
-			aBtn.TextColor3 = T.textMain
-		end
-		refreshFireColorButtons()
-		refreshTrailColorButtons()
-		refreshEspButtonsUI()
-		refreshEspAllButtonUI()
-	end)
+local function matchRec(rec, q)
+	if q == "" then return true end
+	q = q:lower()
+	return rec.name:lower():find(q, 1, true) ~= nil or rec.desc:lower():find(q, 1, true) ~= nil
 end
 
-for idx, item in ipairs(scriptThemes) do
-	local colIndex = (idx - 1) % 2
-	local rowIndex = math.floor((idx - 1) / 2)
-	local tb = Instance.new("TextButton")
-	tb.Size = UDim2.new(0.5, -5, 0, 24)
-	tb.Position = UDim2.new(colIndex * 0.5, (colIndex == 0) and 3 or 2, 0, 24 + rowIndex * 28)
-	tb.BackgroundColor3 = T.btnIdle
-	tb.TextColor3 = T.textMain
-	tb.TextSize = 11
-	tb.Font = Enum.Font.GothamBold
-	tb.Text = item.label
-	tb.AutoButtonColor = false
-	tb.ZIndex = 15
-	tb.Parent = themeCard
-	round(tb, 6)
-	addBorder(tb, T.strokeSubtle, 1, 0.25)
-	themeButtonsMap[item.key] = tb
-	tb.MouseButton1Click:Connect(function() applyScriptTheme(item.key) end)
+local function applySearch()
+	local q = searchBox.Text or ""
+	for _, rec in ipairs(rowsByTab[currentTab] or {}) do
+		rec.frame.Visible = matchRec(rec, q)
+	end
 end
 
--- ==========================================
--- 6) قائمة الحقوق
--- ==========================================
-local function makeCreditRow(yPos, leftDefault, rightTitle)
-	local row = Instance.new("Frame")
-	row.Size = UDim2.new(1, -12, 0, 30)
-	row.Position = UDim2.new(0, 6, 0, yPos)
-	row.BackgroundColor3 = T.bgCard
-	row.ZIndex = 14
-	row.Parent = pageCredits
-	round(row, 7)
-	addBorder(row, T.strokeSubtle, 1, 0.2)
-
-	local lLbl = Instance.new("TextLabel")
-	lLbl.Size = UDim2.new(0.55, -8, 1, -6)
-	lLbl.Position = UDim2.new(0, 8, 0, 3)
-	lLbl.BackgroundTransparency = 1
-	lLbl.TextXAlignment = Enum.TextXAlignment.Left
-	lLbl.TextColor3 = T.textMain
-	lLbl.TextSize = 11
-	lLbl.Font = Enum.Font.GothamBold
-	lLbl.Text = leftDefault
-	lLbl.ZIndex = 15
-	lLbl.Parent = row
-
-	local rLbl = Instance.new("TextLabel")
-	rLbl.Size = UDim2.new(0.43, -8, 1, -6)
-	rLbl.Position = UDim2.new(0.57, 0, 0, 3)
-	rLbl.BackgroundTransparency = 1
-	rLbl.TextXAlignment = Enum.TextXAlignment.Right
-	rLbl.TextColor3 = T.textMuted
-	rLbl.TextSize = 11
-	rLbl.Font = Enum.Font.GothamBold
-	rLbl.Text = rightTitle
-	rLbl.ZIndex = 15
-	rLbl.Parent = row
-
-	return lLbl
+local function selectTab(key)
+	currentTab = key
+	for k, p in pairs(pages) do p.Visible = (k == key) end
+	for k, b in pairs(tabBtns) do paintTab(b, k == key) end
+	applySearch()
 end
 
-makeCreditRow(8, "محمد", "المطور")
-local tiktokValLbl = makeCreditRow(44, "m1574256", "التيك")
-local snapValLbl = makeCreditRow(80, "mj14578", "السناب")
+for i, def in ipairs(TAB_DEFS) do
+	local b = make("TextButton", {
+		Size = UDim2.new(1, -4, 0, 32),
+		LayoutOrder = i,
+		Text = def.icon .. "  " .. def.title,
+		Font = Enum.Font.GothamBold,
+		TextSize = 12,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		AutoButtonColor = false,
+		Parent = sidebar,
+	})
+	corner(b, 7)
+	tabBtns[def.key] = b
+	bind(b.MouseButton1Click, function() selectTab(def.key) end)
 
-applyScriptTheme("Black")
+	local page = make("ScrollingFrame", {
+		Size = UDim2.new(1, 0, 1, -36),
+		Position = UDim2.fromOffset(0, 36),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ScrollBarThickness = 3,
+		CanvasSize = UDim2.new(),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		Visible = false,
+		Parent = contentArea,
+	})
+	make("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = page })
+	make("UIPadding", { PaddingTop = UDim.new(0, 2), PaddingBottom = UDim.new(0, 6), Parent = page })
+	pages[def.key] = page
+	rowsByTab[def.key] = {}
+end
 
--- ==========================================
--- أحداث اللاعبين والتحديث المستمر
--- ==========================================
-local function hookPlayerEvents(plr)
-	pcall(function()
-		plr.CharacterAdded:Connect(function()
-			task.wait(0.25)
-			if state.espAllEnabled or (state.espSingleEnabled and state.espSingleTarget == plr) then
-				applyRedEspToPlayer(plr)
-			end
+bind(searchBox:GetPropertyChangedSignal("Text"), applySearch)
+
+--------------------------------------------------------------------
+-- HOME TAB (10 features)
+--------------------------------------------------------------------
+do
+	local tab = "Home"
+
+	-- 1) Profile card (custom layout with avatar)
+	local profile = makeRow(tab, "الملف الشخصي", "اسمك واسم الحساب والآيدي", 56, 0)
+	local avatar = make("ImageLabel", {
+		Size = UDim2.fromOffset(38, 38),
+		Position = UDim2.fromOffset(10, 9),
+		BackgroundColor3 = themeOf.input,
+		Parent = profile,
+	})
+	corner(avatar, 19)
+	task.spawn(function()
+		local ok, content = pcall(function()
+			return Players:GetUserThumbnailAsync(player.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150)
 		end)
+		if ok and content and avatar.Parent then avatar.Image = content end
+	end)
+	label(profile, player.DisplayName .. "  (@" .. player.Name .. ")", 12, Enum.Font.GothamBold, "text", {
+		Position = UDim2.fromOffset(56, 8),
+		Size = UDim2.new(1, -66, 0, 16),
+	})
+	label(profile, "ID: " .. tostring(player.UserId), 10, Enum.Font.GothamMedium, "muted", {
+		Position = UDim2.fromOffset(56, 26),
+		Size = UDim2.new(1, -66, 0, 14),
+	})
+
+	-- 2) Game name
+	homeLbl.game = addInfo(tab, "اسم اللعبة", "اسم المابة الحالية", "...")
+	task.spawn(function()
+		local ok, info = pcall(function()
+			return MarketplaceService:GetProductInfo(game.PlaceId)
+		end)
+		local name = (ok and info and type(info.Name) == "string") and info.Name or ("ماب #" .. tostring(game.PlaceId))
+		if homeLbl.game then homeLbl.game.Text = name end
+	end)
+
+	-- 3) Players count
+	homeLbl.players = addInfo(tab, "اللاعبين", "عدد اللاعبين داخل السيرفر", "")
+	-- 4) FPS
+	homeLbl.fps = addInfo(tab, "الإطارات (FPS)", "عدد الإطارات في الثانية", "")
+	-- 5) Ping
+	homeLbl.ping = addInfo(tab, "البنق (Ping)", "زمن الاستجابة للسيرفر", "")
+	-- 6) Uptime
+	homeLbl.uptime = addInfo(tab, "مدة تشغيل السكربت", "منذ تحميل اللوحة", "")
+	-- 7) Session time in game
+	homeLbl.session = addInfo(tab, "وقت اللعب", "مدة وجودك في هذا السيرفر", "")
+
+	-- 8) Rejoin
+	addButton(tab, "إعادة الانضمام", "يعيد دخول نفس السيرفر (قد يكون مقيّداً في بعض الماب)", "إعادة", function()
+		local ok = pcall(function()
+			TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, player)
+		end)
+		notify(ok and "جاري إعادة الانضمام..." or "الانضمام غير متاح في هذه اللعبة")
+	end)
+
+	-- 9) Quick nav to Character
+	addButton(tab, "انتقال سريع: الشخصية", "فتح قائمة الشخصية مباشرة", "فتح", function()
+		selectTab("Character")
+	end)
+
+	-- 10) Quick nav to Tools
+	addButton(tab, "انتقال سريع: الأدوات", "فتح قائمة الأدوات مباشرة", "فتح", function()
+		selectTab("Tools")
 	end)
 end
 
-safeCall(function()
-	for _, plr in ipairs(Players:GetPlayers()) do
-		if plr ~= player then hookPlayerEvents(plr) end
-	end
-end)
-
-Players.PlayerRemoving:Connect(function(plr)
-	pcall(function()
-		local rec = getOrCreateActivity(plr.UserId)
-		rec.leaves += 1
-		if state.targetUserId and plr.UserId == state.targetUserId then refreshTargetIoStats() end
-		if state.espSingleUserId and plr.UserId == state.espSingleUserId then
-			updateEspCard(nil, "خرج اللاعب من السيرفر")
-		end
-		clearEspForPlayer(plr)
-		if state.espSingleTarget == plr then
-			state.espSingleTarget = nil
-			state.espSingleEnabled = false
-			refreshEspButtonsUI()
-		end
-		local matchesTarget = (state.selectedTarget == plr) or (state.targetUserId and plr.UserId == state.targetUserId) or (state.targetName and plr.Name == state.targetName)
-		if matchesTarget then
-			state.selectedTarget = nil
-			state.mode = "None"
-			resetCameraToSelf()
-			refreshTrollButtonsText()
-			updateTargetCard(nil, "خرج اللاعب من السيرفر")
-			showCornerPlayerAlert(plr.UserId, plr.DisplayName, false)
-		end
+--------------------------------------------------------------------
+-- CHARACTER TAB (16 features, original functions preserved)
+--------------------------------------------------------------------
+do
+	local tab = "Character"
+	addToggle(tab, "fly", "طيران الشخصية", "الطيران بالكاميرا: مشي للاتجاه، Space/E للأعلى، Ctrl/Q للأسفل", setFly)
+	addSlider(tab, "flySpeed", "سرعة الطيران", "سرعة التحرك أثناء الطيران", 10, 300, 5, nil)
+	addToggle(tab, "noclip", "اختراق الجدران", "يتيح المرور من الجدران لشخصيتك فقط", setNoclip)
+	addToggle(tab, "spin", "دوران الشخصية", "تدوير شخصيتك حول محورها (لا يعمل مع الطيران)", nil)
+	addSlider(tab, "spinSpeed", "سرعة الدوران", "سرعة دوران الشخصية", 1, 60, 1, nil)
+	addToggle(tab, "infJump", "قفز لا نهائي", "القفز في الهواء بدون حد", nil)
+	addToggle(tab, "walkOverride", "تفعيل سرعة المشي", "تفعيل التحكم بسرعة المشي المحددة أدناه", nil)
+	addSlider(tab, "walkSpeed", "سرعة المشي", "القيمة تُطبَّق عند تفعيل الخيار أعلاه", 1, 200, 2, nil)
+	addToggle(tab, "jumpOverride", "تفعيل قوة القفز", "تفعيل التحكم بقوة القفز المحددة أدناه", nil)
+	addSlider(tab, "jumpPower", "قوة القفز", "القيمة تُطبَّق عند تفعيل الخيار أعلاه", 0, 300, 10, nil)
+	addToggle(tab, "sprint", "ركض بالضغط على Shift", "زيادة السرعة مؤقتاً أثناء الضغط على Shift", nil)
+	addToggle(tab, "trail", "أثر المشي", "رسم أثر ملون خلف شخصيتك أثناء الحركة", applyTrail)
+	addCycle(tab, "trailColor", "لون الأثر", "اختر لون أثر المشي (Rainbow متحرك)",
+		{ "Red", "Blue", "Green", "Purple", "Pink", "White", "Orange", "Yellow", "Rainbow" }, nil, applyTrail)
+	addToggle(tab, "fire", "نار على الجسم", "تغطية جسم شخصيتك بالنار", applyFire)
+	addCycle(tab, "fireColor", "لون النار", "اختر لون النار على الجسم",
+		{ "Orange", "Red", "Black", "White", "Green", "Blue" }, nil, applyFire)
+	addButton(tab, "إعادة تعيين الشخصية", "يقتل شخصيتك الحالية ويعيد ظهورها", "تنفيذ", function()
+		resetCharacter()
+		notify("تمت إعادة تعيين الشخصية")
 	end)
-end)
+end
 
-Players.PlayerAdded:Connect(function(plr)
-	pcall(function()
-		local rec = getOrCreateActivity(plr.UserId)
-		rec.joins += 1
-		if state.targetUserId and plr.UserId == state.targetUserId then refreshTargetIoStats() end
-		if (state.espSingleUserId and plr.UserId == state.espSingleUserId) or (state.espSingleName and plr.Name == state.espSingleName) then
-			updateEspCard(plr)
-			if state.espSingleEnabled then
-				refreshEspVisuals()
+--------------------------------------------------------------------
+-- ANTI TAB (10 features, original protections preserved)
+--------------------------------------------------------------------
+do
+	local tab = "Anti"
+	addToggle(tab, "antiSit", "مضاد الجلوس", "يمنع شخصيتك من الجلوس على المقاعد", applyHumanoidStates)
+	addToggle(tab, "antiVoid", "مضاد الفويد", "يعيدك لآخر مكان آمن عند السقوط تحت الماب", nil)
+	addToggle(tab, "antiDeath", "مضاد الموت", "يعيد صحتك للحد الأقصى تلقائياً أثناء الضرر", nil)
+	addToggle(tab, "antiRagdoll", "مضاد الراقدول", "يمنع حالة السقوط المتهالك وينهض الشخصية", applyHumanoidStates)
+	addToggle(tab, "antiFreeze", "مضاد التجميد", "يحافظ على قدرة الحركة إذا تم تجميد الشخصية", nil)
+	addToggle(tab, "antiAfk", "مضاد AFK", "يمنع الطرد بسبب عدم النشاط", nil)
+	addToggle(tab, "antiLag", "مضاد اللاق", "يقلل جسيمات الدخان والشرار لتحسين الأداء", setLag)
+	addToggle(tab, "antiFling", "مضاد التطيير", "يوقف السرعة المفاجئة الخارجة عن المعتاد على شخصيتك", nil)
+	addToggle(tab, "camGuard", "حماية الكاميرا", "يعيد الكاميرا إلى شخصيتك إذا تغيّر هدفها", nil)
+	addToggle(tab, "noShadows", "إيقاف الظلال", "يوقف الظلال لتحسين الأداء (محلياً فقط)", setShadows)
+end
+
+--------------------------------------------------------------------
+-- TOOLS TAB (10 features; replaces the original Troll tab with self-only tools)
+--------------------------------------------------------------------
+local playerListFrame, logFrame
+local logCount = 0
+
+do
+	local tab = "Tools"
+
+	playerListFrame = addListCard(tab, "قائمة اللاعبين", "كل اللاعبين في السيرفر مع الآيدي. اضغط على اسم لاعب لنسخ الآيدي", 170)
+	logFrame = addListCard(tab, "سجل الدخول والخروج", "تسجيل من يدخل ويخرج من السيرفر أثناء وجودك", 130)
+
+	addInfo(tab, "معلومات السيرفر", "رقم الماب (PlaceId)", tostring(game.PlaceId))
+	addButton(tab, "نسخ JobId", "نسخ معرّف السيرفر الحالي [EXECUTOR]", "نسخ", function()
+		copyText(tostring(game.JobId))
+	end)
+	addToggle(tab, "fullbright", "إضاءة كاملة", "رفع الإضاءة محلياً لرؤية أوضح", setFullbright)
+	addSlider(tab, "clockTime", "وقت اليوم", "ضبط وقت الساعة محلياً (0 - 24)", 0, 24, 1, function(v)
+		Lighting.ClockTime = v
+	end)
+	addSlider(tab, "fov", "مجال الرؤية (FOV)", "زاوية الكاميرا المحلية", 40, 120, 5, function(v)
+		local cm = getCam()
+		if cm then cm.FieldOfView = v end
+	end)
+	addToggle(tab, "maxZoom", "تكبير الكاميرا بلا حد", "يرفع أقصى مسافة للتقريب محلياً", setMaxZoom)
+	addToggle(tab, "firstPerson", "منظور الشخص الأول", "قفل الكاميرا على منظور الشخص الأول", setFirstPerson)
+	addButton(tab, "الذهاب إلى نقطة الظهور", "ينقل شخصيتك إلى نقطة الظهور (SpawnLocation)", "نقل", teleportToSpawn)
+end
+
+--------------------------------------------------------------------
+-- SETTINGS TAB (11 features)
+--------------------------------------------------------------------
+local importBox
+do
+	local tab = "Settings"
+
+	addCycle(tab, "theme", "لون اللوحة", "تغيير ثيم اللوحة (6 ألوان)",
+		(function()
+			local keys = {}
+			for _, t in ipairs(THEMES) do table.insert(keys, t.key) end
+			return keys
+		end)(),
+		function(k) return findTheme(k).label end,
+		function(v)
+			themeOf = findTheme(v)
+			S.theme = themeOf.key
+			for _, p in ipairs(painted) do
+				p.obj[p.prop] = themeOf[p.role]
 			end
+			for _, f in ipairs(refreshers) do safe(f) end
+		end)
+
+	addSlider(tab, "uiScale", "حجم الواجهة %", "تكبير أو تصغير اللوحة كاملة (70 - 140)", 70, 140, 5, function(v)
+		local sc = window:FindFirstChild("UIScaleSetting")
+		if not sc then
+			sc = make("UIScale", { Name = "UIScaleSetting", Parent = window })
 		end
-		hookPlayerEvents(plr)
-		if state.espAllEnabled then
-			task.delay(0.5, function()
-				if state.espAllEnabled then applyRedEspToPlayer(plr) end
-			end)
-		end
-		local matchesTarget = (state.targetUserId and plr.UserId == state.targetUserId) or (state.targetName and plr.Name == state.targetName)
-		if matchesTarget then
-			updateTargetCard(plr)
-			showCornerPlayerAlert(plr.UserId, plr.DisplayName, true)
-		end
+		sc.Scale = v / 100
 	end)
-end)
 
-safeCall(function()
-	if player.Character then
-		if state.trailEnabled then setupLocalTrail(player.Character) end
-		if state.fireEnabled then applyBodyFire(player.Character) end
-	end
-end)
-
-player.CharacterAdded:Connect(function(newChar)
-	safeCall(function()
-		savedCanCollide = {}
-		cleanupFly()
-		cleanupLocalTrail()
-		cleanupBodyFire()
-		task.wait(0.2)
-		if state.trailEnabled then setupLocalTrail(newChar) end
-		if state.fireEnabled then applyBodyFire(newChar) end
+	addToggle(tab, "rgb", "حدود RGB متحركة", "تفعيل تدرّج الألوان المتحرك على الحدود", nil)
+	addToggle(tab, "anim", "الحركات والانتقالات", "تفعيل أو إيقاف الحركات والانتقالات", nil)
+	addToggle(tab, "showFps", "عرض FPS والبنق", "إظهار الإطارات والبنق في أسفل اللوحة", nil)
+	addCycle(tab, "sizePreset", "حجم النافذة", "صغير / متوسط / كبير (يُحفظ خلال الجلسة)",
+		{ "Small", "Medium", "Large" },
+		function(k) return ({ Small = "صغير", Medium = "متوسط", Large = "كبير" })[k] or k end,
+		applyPreset)
+	addButton(tab, "إعادة ضبط المكان والحجم", "إرجاع النافذة للمنتصف والحجم الافتراضي", "إعادة", function()
+		S.winW, S.winH = 0, 0
+		applyLayout()
+		window.Position = UDim2.fromScale(0.5, 0.5)
+		notify("تمت إعادة ضبط المكان")
 	end)
-end)
+	addButton(tab, "تصدير الإعدادات", "نسخ الإعدادات كنص JSON [EXECUTOR]", "تصدير", function()
+		local ok, json = pcall(function() return HttpService:JSONEncode(S) end)
+		if ok then copyText(json) else notify("فشل التصدير") end
+	end)
 
-local steppedConn = RunService.Stepped:Connect(function()
-	pcall(function()
-		if player.Character then
-			local disableCollide = state.noclipEnabled or (state.mode == "FlingTarget")
-			for _, part in ipairs(player.Character:GetDescendants()) do
-				if part:IsA("BasePart") then
-					if disableCollide then
-						part.CanCollide = false
-					elseif savedCanCollide[part] ~= nil then
-						part.CanCollide = savedCanCollide[part]
-					end
+	local importRow = makeRow(tab, "استيراد الإعدادات", "الصق نص JSON هنا ثم اضغط تطبيق", 62, 0)
+	importBox = make("TextBox", {
+		Size = UDim2.new(1, -20, 0, 26),
+		Position = UDim2.fromOffset(10, 32),
+		BorderSizePixel = 0,
+		PlaceholderText = "{ ... }",
+		Text = "",
+		Font = Enum.Font.Code,
+		TextSize = 11,
+		ClearTextOnFocus = false,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Parent = importRow,
+	})
+	corner(importBox, 6)
+	paint(importBox, "BackgroundColor3", "input")
+	paint(importBox, "TextColor3", "text")
+	paint(importBox, "PlaceholderColor3", "muted")
+
+	addButton(tab, "تطبيق الاستيراد", "تطبيق الإعدادات المُدخلة أعلاه", "تطبيق", function()
+		local ok, data = pcall(function() return HttpService:JSONDecode(importBox.Text) end)
+		if not ok or type(data) ~= "table" then
+			notify("نص JSON غير صالح")
+			return
+		end
+		local applied = 0
+		for k, v in pairs(data) do
+			if DEFAULTS[k] ~= nil and type(v) == type(DEFAULTS[k]) then
+				if controls[k] then
+					controls[k].set(v, false)
+				else
+					S[k] = v
 				end
+				applied += 1
 			end
 		end
+		notify("تم استيراد " .. applied .. " إعداد")
 	end)
+
+	addButton(tab, "إعادة كل الإعدادات", "يعيد جميع الخيارات للوضع الافتراضي", "إعادة", function()
+		for k, v in pairs(DEFAULTS) do
+			if controls[k] then
+				controls[k].set(v, false)
+			else
+				S[k] = v
+			end
+		end
+		notify("تمت إعادة الإعدادات الافتراضية")
+	end)
+end
+
+--------------------------------------------------------------------
+-- CREDITS TAB (informational)
+--------------------------------------------------------------------
+do
+	local tab = "Credits"
+	addInfo(tab, "المطور", "مطور علاوي", "مطور علاوي")
+	addInfo(tab, "الإصدار", "ALAWI PANEL v4.0", "v4.0")
+	addInfo(tab, "التيك توك", "حساب المطور", "m1574256")
+	addButton(tab, "نسخ حساب التيك", "نسخ معرّف التيك توك", "نسخ", function()
+		copyText("m1574256")
+	end)
+	addInfo(tab, "السناب شات", "حساب المطور", "mj14578")
+	addButton(tab, "نسخ حساب السناب", "نسخ معرّف السناب شات", "نسخ", function()
+		copyText("mj14578")
+	end)
+	addInfo(tab, "الحالة", "حالة تشغيل اللوحة", "نشطة")
+	addInfo(tab, "سياسة الأمان", "اللوحة لا تستهدف لاعبين آخرين", "محمية")
+	addInfo(tab, "الميزات الجديدة", "تحديثات الإصدار 4.0", "+")
+	addInfo(tab, "وقت الجلسة", "منذ تحميل اللوحة", "")
+	homeLbl.credSession = rowsByTab.Credits[#rowsByTab.Credits].frame:FindFirstChildWhichIsA("TextLabel", true)
+end
+
+--------------------------------------------------------------------
+-- HUD REFRESH (throttled)
+--------------------------------------------------------------------
+local function formatTime(sec)
+	local total = math.max(0, math.floor(sec))
+	return string.format("%02d:%02d:%02d", math.floor(total / 3600), math.floor((total % 3600) / 60), total % 60)
+end
+
+local sessionSec = 0
+local function refreshHud()
+	local ping = pingText()
+	local uptime = formatTime(os.clock() - startClock)
+	if homeLbl.players then homeLbl.players.Text = tostring(#Players:GetPlayers()) .. " / " .. tostring(Players.MaxPlayers) end
+	if homeLbl.fps then homeLbl.fps.Text = tostring(fps) end
+	if homeLbl.ping then homeLbl.ping.Text = ping end
+	if homeLbl.uptime then homeLbl.uptime.Text = uptime end
+	if homeLbl.session then homeLbl.session.Text = formatTime(sessionSec) end
+
+	if os.clock() > toastUntil and statusLabel then
+		if S.showFps then
+			statusLabel.Text = string.format("FPS %d  •  Ping %s  •  %s", fps, ping, uptime)
+		else
+			statusLabel.Text = "ALAWI PANEL v4.0"
+		end
+	end
+end
+
+--------------------------------------------------------------------
+-- THEME / SCALE INITIAL APPLY
+--------------------------------------------------------------------
+local function paintAll()
+	for _, p in ipairs(painted) do
+		p.obj[p.prop] = themeOf[p.role]
+	end
+	for _, f in ipairs(refreshers) do safe(f) end
+	for _, def in ipairs(TAB_DEFS) do
+		paintTab(tabBtns[def.key], def.key == currentTab)
+	end
+end
+
+--------------------------------------------------------------------
+-- PLAYER LIST + JOIN/LEAVE LOG
+--------------------------------------------------------------------
+local function refreshPlayerList()
+	if not playerListFrame then return end
+	for _, c in ipairs(playerListFrame:GetChildren()) do
+		if c:IsA("TextButton") then c:Destroy() end
+	end
+	local n = 0
+	for _, p in ipairs(Players:GetPlayers()) do
+		n += 1
+		local b = make("TextButton", {
+			Size = UDim2.new(1, -6, 0, 28),
+			LayoutOrder = n,
+			Text = "",
+			AutoButtonColor = false,
+			Parent = playerListFrame,
+		})
+		paint(b, "BackgroundColor3", "panel")
+		corner(b, 6)
+		label(b, p.DisplayName .. "  (@" .. p.Name .. ")" .. (p == player and "  ← أنت" or ""), 11, Enum.Font.GothamBold, "text", {
+			Position = UDim2.fromOffset(8, 0),
+			Size = UDim2.new(1, -90, 1, 0),
+		})
+		label(b, tostring(p.UserId), 10, Enum.Font.Code, "muted", {
+			Position = UDim2.new(1, -86, 0, 0),
+			Size = UDim2.new(0, 80, 1, 0),
+			TextXAlignment = Enum.TextXAlignment.Right,
+		})
+		bind(b.MouseButton1Click, function() copyText(tostring(p.UserId)) end)
+	end
+end
+
+local function addLog(text)
+	if not logFrame then return end
+	logCount += 1
+	label(logFrame, os.date("%H:%M:%S") .. "  " .. text, 10, Enum.Font.Code, "muted", {
+		Size = UDim2.new(1, -6, 0, 14),
+		LayoutOrder = -logCount,
+	})
+	local rows = {}
+	for _, c in ipairs(logFrame:GetChildren()) do
+		if c:IsA("TextLabel") then table.insert(rows, c) end
+	end
+	if #rows > 40 then
+		table.sort(rows, function(a, b) return a.LayoutOrder > b.LayoutOrder end)
+		rows[1]:Destroy()
+	end
+end
+
+bind(Players.PlayerAdded, function(p)
+	refreshPlayerList()
+	addLog("+ دخل: " .. p.DisplayName)
+end)
+bind(Players.PlayerRemoving, function(p)
+	refreshPlayerList()
+	addLog("- خرج: " .. p.DisplayName)
 end)
 
-local renderConn = RunService.RenderStepped:Connect(function(dt)
-	pcall(function()
-		local char = player.Character
-		local hum = char and char:FindFirstChildOfClass("Humanoid")
-		local hrp = char and char:FindFirstChild("HumanoidRootPart")
-		local cam = workspace.CurrentCamera
+--------------------------------------------------------------------
+-- MAIN LOOPS (one Heartbeat + one RenderStepped, all guarded)
+--------------------------------------------------------------------
+local wasBoosting = false
+local lastSafe = nil
+local camAcc = 0
+local hueT = 0
 
-		state.playSeconds += dt
+bind(RunService.Heartbeat, function(dt)
+	safe(function()
+		sessionSec += dt
+		local h, root = getHum(), getHrp()
+		if not h or not root then return end
 
-		if state.trailEnabled then
-			if not localTrailObj and hrp then setupLocalTrail(char) end
-			if localTrailObj then
-				local isMoving = (hum and hum.MoveDirection.Magnitude > 0.05) or (hrp and hrp.AssemblyLinearVelocity.Magnitude > 2.5)
-				localTrailObj.Enabled = isMoving and true or false
-				if state.trailColorMode == "Rainbow" then
-					state.trailHue = (state.trailHue + dt * 0.55) % 1
-					applyLocalTrailColor()
-				end
-			end
-		elseif localTrailObj then
-			localTrailObj.Enabled = false
+		-- Walk / jump overrides (only when enabled)
+		local boosting = S.sprint and UserInputService:IsKeyDown(Enum.KeyCode.LeftShift)
+		if (S.walkOverride or boosting) and not S.fly then
+			h.WalkSpeed = (S.walkOverride and S.walkSpeed or 16) + (boosting and 14 or 0)
+		elseif wasBoosting and not S.walkOverride then
+			h.WalkSpeed = 16
+		end
+		wasBoosting = boosting and true or false
+
+		if S.jumpOverride then
+			h.UseJumpPower = true
+			h.JumpPower = S.jumpPower
 		end
 
-		if pageHome.Visible then
-			versionValLbl.Text = state.scriptVersion
-			gameValLbl.Text = resolvedGameName
-			playersValLbl.Text = tostring(#Players:GetPlayers()) .. " / " .. tostring(Players.MaxPlayers)
-			timeValLbl.Text = formatPlayTime(state.playSeconds)
+		-- Anti: death (heal back to max)
+		if S.antiDeath and h.Health > 0 and h.Health < h.MaxHealth then
+			h.Health = h.MaxHealth
 		end
 
-		if pageCredits.Visible then
-			tiktokValLbl.Text = "m1574256"
-			snapValLbl.Text = "mj14578"
-		end
+		-- Anti: sit
+		if S.antiSit and h.Sit then h.Sit = false end
 
-		if state.mode ~= "None" and (not state.selectedTarget or not state.selectedTarget.Parent) then
-			state.selectedTarget = nil
-			state.mode = "None"
-			resetCameraToSelf()
-			refreshTrollButtonsText()
-			updateTargetCard(nil, state.targetName and "الاعب طلع" or "لم يتم تحديد الاعب")
-		end
-
-		if state.antiSit and hum then
-			pcall(function() hum:SetStateEnabled(Enum.HumanoidStateType.Seated, false) end)
-			if hum.Sit then hum.Sit = false end
-		elseif hum then
-			pcall(function() hum:SetStateEnabled(Enum.HumanoidStateType.Seated, true) end)
-		end
-
-		if state.antiVoid and hrp then
-			if hrp.Position.Y < -35 then
-				hrp.AssemblyLinearVelocity = Vector3.zero
-				hrp.CFrame = state.lastSafeCFrame and (state.lastSafeCFrame * CFrame.new(0, 3, 0)) or CFrame.new(0, 25, 0)
-			elseif hrp.Position.Y > -20 and (not hum or hum:GetState() ~= Enum.HumanoidStateType.Freefall) then
-				state.lastSafeCFrame = hrp.CFrame
-			end
-		end
-
-		if state.antiDeath and hum then
-			pcall(function() hum:SetStateEnabled(Enum.HumanoidStateType.Dead, false) end)
-			if hum.Health <= 0 or hum.Health < hum.MaxHealth then hum.Health = hum.MaxHealth end
-		elseif hum then
-			pcall(function() hum:SetStateEnabled(Enum.HumanoidStateType.Dead, true) end)
-		end
-
-		if state.antiRagdoll and hum then
-			pcall(function()
-				hum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
-				hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
-				hum:SetStateEnabled(Enum.HumanoidStateType.Physics, false)
-			end)
-			if not state.flyEnabled then hum.PlatformStand = false end
-			local st = hum:GetState()
+		-- Anti: ragdoll recovery
+		if S.antiRagdoll then
+			local st = h:GetState()
 			if st == Enum.HumanoidStateType.Ragdoll or st == Enum.HumanoidStateType.FallingDown or st == Enum.HumanoidStateType.Physics then
-				hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+				h:ChangeState(Enum.HumanoidStateType.GettingUp)
 			end
-		elseif hum then
-			pcall(function()
-				hum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, true)
-				hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, true)
-				hum:SetStateEnabled(Enum.HumanoidStateType.Physics, true)
-			end)
 		end
 
-		if state.antiFreeze and hum then
-			if not state.flyEnabled then hum.PlatformStand = false end
-			if hum.WalkSpeed <= 0 then hum.WalkSpeed = math.max(state.walkSpeed, 16) end
+		-- Anti: freeze
+		if S.antiFreeze then
+			if not S.fly then h.PlatformStand = false end
+			if h.WalkSpeed <= 0 then h.WalkSpeed = 16 end
 		end
 
-		if state.antiBang and hrp and state.mode == "None" then
-			for _, other in ipairs(Players:GetPlayers()) do
-				if other ~= player and other.Character then
-					local oHrp = other.Character:FindFirstChild("HumanoidRootPart")
-					if oHrp and (oHrp.Position - hrp.Position).Magnitude < 3.2 and oHrp.AssemblyLinearVelocity.Magnitude > 14 then
-						hrp.AssemblyLinearVelocity = Vector3.zero
-						hrp.CFrame = hrp.CFrame * CFrame.new(0, 0, 4.5)
+		-- Noclip (own character)
+		if S.noclip then
+			local c = player.Character
+			if c then
+				for _, part in ipairs(c:GetDescendants()) do
+					if part:IsA("BasePart") then
+						if noclipSaved[part] == nil then noclipSaved[part] = part.CanCollide end
+						part.CanCollide = false
 					end
 				end
 			end
 		end
+	end)
+end)
 
-		if hum and not state.flyEnabled then
-			hum.WalkSpeed = state.walkSpeed
-			hum.UseJumpPower = true
-			hum.JumpPower = state.jumpPower
+bind(RunService.RenderStepped, function(dt)
+	frames += 1
+	fpsAcc += dt
+	if fpsAcc >= 0.5 then
+		fps = math.floor(frames / fpsAcc + 0.5)
+		frames, fpsAcc = 0, 0
+		safe(refreshHud)
+	end
+
+	-- RGB border animation (throttled to ~20 fps)
+	safe(function()
+		local k = 0.5 + 0.5 * math.sin(os.clock() * 1.2)
+		local a1, a2 = themeOf.accent, themeOf.accent2
+		local seq = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, a1),
+			ColorSequenceKeypoint.new(0.5, a1:Lerp(a2, k)),
+			ColorSequenceKeypoint.new(1, a2),
+		})
+		for _, g in ipairs(gradients) do
+			g.Enabled = S.rgb == true
+			g.Color = seq
+			g.Rotation = (os.clock() * 40) % 360
+		end
+	end)
+
+	safe(function()
+		local h, root = getHum(), getHrp()
+		local cm = getCam()
+
+		-- Fly
+		if S.fly and root and h and cm and flyBV and flyBG then
+			h.PlatformStand = true
+			local md = h.MoveDirection
+			local dir = Vector3.zero
+			if md.Magnitude > 0 then
+				dir = cm.CFrame.LookVector * (-md.Z) + cm.CFrame.RightVector * md.X
+			end
+			if UserInputService:IsKeyDown(Enum.KeyCode.Space) or UserInputService:IsKeyDown(Enum.KeyCode.E) then
+				dir += Vector3.new(0, 1, 0)
+			end
+			if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or UserInputService:IsKeyDown(Enum.KeyCode.Q) then
+				dir -= Vector3.new(0, 1, 0)
+			end
+			flyBV.Velocity = (dir.Magnitude > 0) and (dir.Unit * S.flySpeed) or Vector3.zero
+			flyBG.CFrame = cm.CFrame
 		end
 
-		local tHrp = getTargetHrp()
-		if hrp and tHrp and state.mode ~= "None" and state.mode ~= "Spectate" then
-			if state.mode == "FlingTarget" then
-				state.flingPhase += dt * 16
-				local orbitPos = tHrp.Position + Vector3.new(math.cos(state.flingPhase) * 2.4, 0.4, math.sin(state.flingPhase) * 2.4)
-				local pushVec = (tHrp.Position - hrp.Position).Unit * 95 + Vector3.new(0, 65, 0)
-				hrp.CFrame = CFrame.new(orbitPos, tHrp.Position) * CFrame.Angles(0, state.flingPhase * 1.5, 0)
-				hrp.AssemblyLinearVelocity = pushVec
-				hrp.AssemblyAngularVelocity = Vector3.new(25, 35, 25)
-			elseif state.mode == "OrbitTarget" then
-				state.orbitAngle += dt * 5
-				local pos = tHrp.Position + Vector3.new(math.cos(state.orbitAngle) * 4.5, 0.5, math.sin(state.orbitAngle) * 4.5)
-				hrp.CFrame = CFrame.lookAt(pos, tHrp.Position)
-			elseif state.mode == "Above" then
-				hrp.CFrame = tHrp.CFrame * CFrame.new(0, 6, 0)
-			elseif state.mode == "Attach" then
-				hrp.CFrame = tHrp.CFrame * CFrame.new(0, 0, 1.8)
-			elseif state.mode == "BackBang" then
-				hrp.CFrame = tHrp.CFrame * CFrame.new(0, 0, math.sin(tick() * 18) * 1.4 + 2.2)
-			elseif state.mode == "FrontBang" then
-				state.frontBangAngle += dt * 7
-				local frontPos = tHrp.Position + (tHrp.CFrame.LookVector * (math.sin(tick() * 18) * 1.1 + 2.0)) + (tHrp.CFrame.RightVector * (math.sin(state.frontBangAngle) * 0.75))
-				hrp.CFrame = CFrame.lookAt(frontPos, tHrp.Position)
-			end
-		elseif state.spinEnabled and hrp then
-			hrp.CFrame = hrp.CFrame * CFrame.Angles(0, math.rad(state.spinSpeed * 30) * dt, 0)
+		-- Spin (not while flying)
+		if S.spin and not S.fly and root then
+			root.CFrame = root.CFrame * CFrame.Angles(0, math.rad(S.spinSpeed * 30) * dt, 0)
 		end
 
-		if state.flyEnabled and hrp and hum and cam then
-			hum.PlatformStand = true
-			local move = Vector3.zero
-			if hum.MoveDirection.Magnitude > 0 then
-				local camLook = Vector3.new(cam.CFrame.LookVector.X, 0, cam.CFrame.LookVector.Z)
-				local camRight = Vector3.new(cam.CFrame.RightVector.X, 0, cam.CFrame.RightVector.Z)
-				if camLook.Magnitude > 0 then camLook = camLook.Unit end
-				if camRight.Magnitude > 0 then camRight = camRight.Unit end
-				move += (cam.CFrame.LookVector * hum.MoveDirection:Dot(camLook)) + (cam.CFrame.RightVector * hum.MoveDirection:Dot(camRight))
+		-- Anti: void recovery
+		if S.antiVoid and root then
+			if root.Position.Y < -60 then
+				root.AssemblyLinearVelocity = Vector3.zero
+				root.CFrame = (lastSafe or CFrame.new(0, 25, 0)) * CFrame.new(0, 4, 0)
+			elseif root.Position.Y > -20 and h and h.FloorMaterial ~= Enum.Material.Air then
+				lastSafe = root.CFrame
 			end
-			if UserInputService:IsKeyDown(Enum.KeyCode.Space) or UserInputService:IsKeyDown(Enum.KeyCode.E) then move += Vector3.new(0, 1, 0) end
-			if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or UserInputService:IsKeyDown(Enum.KeyCode.Q) then move -= Vector3.new(0, 1, 0) end
-			if flyBV then flyBV.Velocity = (move.Magnitude > 0) and (move.Unit * state.flySpeed) or Vector3.zero end
-			if flyBG then flyBG.CFrame = cam.CFrame end
+		end
+
+		-- Anti: fling defence (only for your own root part)
+		if S.antiFling and root and root.AssemblyLinearVelocity.Magnitude > 180 then
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.AssemblyAngularVelocity = Vector3.zero
+		end
+
+		-- Trail visibility + rainbow
+		if trailObj then
+			local moving = (h and h.MoveDirection.Magnitude > 0.05) or (root and root.AssemblyLinearVelocity.Magnitude > 2.5)
+			trailObj.Enabled = (S.trail and moving) and true or false
+			if S.trailColor == "Rainbow" then
+				hueT = (hueT + dt * 0.55) % 1
+				updateTrailColor(hueT)
+			end
+		end
+
+		-- Camera guard (throttled)
+		camAcc += dt
+		if camAcc >= 0.5 then
+			camAcc = 0
+			if S.camGuard and cm and h and cm.CameraSubject ~= h then
+				cm.CameraSubject = h
+			end
 		end
 	end)
 end)
 
-safeCall(function()
-	local gEnv = (type(getgenv) == "function") and getgenv() or _G
-	gEnv.MQ7_SteppedConn = steppedConn
-	gEnv.MQ7_RenderConn = renderConn
+--------------------------------------------------------------------
+-- CHARACTER RESPAWN (re-apply effects to the new character)
+--------------------------------------------------------------------
+bind(player.CharacterAdded, function()
+	task.wait(0.3)
+	noclipSaved = {}
+	flyBV, flyBG = nil, nil
+	lastSafe = nil
+	safe(applyFire)
+	safe(applyTrail)
+	safe(applyHumanoidStates)
+	if S.fly then safe(setFly, true) end
+	local c = player.Character
+	if c then
+		local h = c:FindFirstChildOfClass("Humanoid")
+		if h and S.antiDeath then h.Health = h.MaxHealth end
+	end
 end)
+
+bind(workspace.DescendantAdded, function(o)
+	if S.antiLag then safe(reduceParticle, o) end
+end)
+
+bind(player.Idled, function()
+	if S.antiAfk then
+		safe(function()
+			VirtualUser:CaptureController()
+			VirtualUser:ClickButton2(Vector2.zero)
+		end)
+	end
+end)
+
+--------------------------------------------------------------------
+-- FLOATING BUTTON (draggable, RGB border)
+--------------------------------------------------------------------
+local fabSize = isMobile and 58 or 50
+local fab = make("TextButton", {
+	Name = "FloatingButton",
+	Size = UDim2.fromOffset(fabSize, fabSize),
+	Position = UDim2.new(0, 12, 0.5, -math.floor(fabSize / 2)),
+	BorderSizePixel = 0,
+	Text = "A",
+	Font = Enum.Font.Arcade,
+	TextSize = 22,
+	AutoButtonColor = false,
+	Parent = gui,
+})
+paint(fab, "BackgroundColor3", "bg")
+paint(fab, "TextColor3", "text")
+corner(fab, 14)
+local fabStroke = stroke(fab, "accent", 1.6, 0.1)
+table.insert(gradients, make("UIGradient", { Parent = fabStroke }))
+
+makeDraggable(fab, fab, function()
+	setOpen(not isOpen)
+end)
+
+--------------------------------------------------------------------
+-- STARTUP
+--------------------------------------------------------------------
+applyLayout()
+paintAll()
+selectTab("Home")
+refreshPlayerList()
+
+-- Sync every control's visual state with saved settings (silent: no side effects)
+for key, c in pairs(controls) do
+	c.set(S[key], true)
+end
+
+-- Re-apply effects that were on in the previous session
+for key, c in pairs(controls) do
+	if c.kind == "toggle" and S[key] == true and c.apply then
+		safe(c.apply, true)
+	end
+end
+
+-- Apply saved theme and UI scale
+do
+	local sc = make("UIScale", { Name = "UIScaleSetting", Scale = S.uiScale / 100, Parent = window })
+	themeOf = findTheme(S.theme)
+	paintAll()
+end
+
+-- Panel starts closed; the floating button opens it
+setOpen(false)
+notify("ALAWI PANEL جاهز • اضغط الزر A")
